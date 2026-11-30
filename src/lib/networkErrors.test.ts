@@ -18,6 +18,13 @@ describe('isTransientNetworkError', () => {
     expect(isTransientNetworkError({ message: 'canceling statement due to statement timeout', code: '57014' })).toBe(true);
   });
 
+  it('counts a fetch cancelled by its AbortController, whatever the WebView calls it', () => {
+    expect(isTransientNetworkError(new DOMException('The user aborted a request.', 'AbortError'))).toBe(true);
+    expect(isTransientNetworkError(new DOMException('signal is aborted without reason', 'AbortError'))).toBe(true);
+    expect(isTransientNetworkError(new DOMException('', 'AbortError'))).toBe(true);
+    expect(isTransientNetworkError(new DOMException('The quota has been exceeded.', 'QuotaExceededError'))).toBe(false);
+  });
+
   it('leaves real failures alone', () => {
     expect(isTransientNetworkError(new Error('offline'))).toBe(false);
     expect(isTransientNetworkError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(false);

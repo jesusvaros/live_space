@@ -3,14 +3,19 @@ import { RequestTimeoutError, isRequestTimeout } from './requestCache';
 // What counts as "the network was slow or down" (worth retrying, not worth an
 // `error` event) versus a real failure (a bad query, a permission, a bug).
 
-const NETWORK_MESSAGE = /failed to fetch|networkerror|network request failed|load failed|network connection was lost|internet connection appears to be offline|err_network|err_internet_disconnected|fetch failed|aborterror|signal is aborted|operation was aborted/i;
+const NETWORK_MESSAGE = /failed to fetch|networkerror|network request failed|load failed|network connection was lost|internet connection appears to be offline|err_network|err_internet_disconnected|fetch failed|aborterror|signal is aborted|operation was aborted|user aborted a request/i;
 
 /** A timeout, a dropped connection or a 5xx/gateway answer: try again later. */
 export const isTransientNetworkError = (error: unknown): boolean => {
   if (isRequestTimeout(error)) return true;
   if (error instanceof TypeError && NETWORK_MESSAGE.test(error.message)) return true;
   if (!error || typeof error !== 'object') return false;
-  const { message, status, code } = error as { message?: unknown; status?: unknown; code?: unknown };
+  const { message, status, code, name } = error as { message?: unknown; status?: unknown; code?: unknown; name?: unknown };
+  // A fetch cancelled by its AbortController (the 60 s safety net in
+  // supabaseClient, a screen left behind): the DOMException's message varies
+  // by WebView («The user aborted a request.», «signal is aborted without
+  // reason»…), its name does not.
+  if (name === 'AbortError') return true;
   if (typeof status === 'number' && (status === 0 || status === 408 || status >= 500)) return true;
   // supabase-js wraps a failed fetch as { message: 'TypeError: Failed to fetch', code: '' }.
   if (typeof message === 'string' && NETWORK_MESSAGE.test(message)) return true;
