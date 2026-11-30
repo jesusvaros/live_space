@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { eventCoverSources, posterChain, posterSourcesFromRow, safeImageUrl, uniqueImageUrls } from './eventCover';
+import {
+  eventCoverSources,
+  isPosterRendition,
+  posterChain,
+  posterSourcesFromRow,
+  safeImageUrl,
+  stalledCoverNext,
+  uniqueImageUrls,
+} from './eventCover';
 import { mapEventCard, mapMapEvent } from '../data/eventQueries';
 
 const R2 = 'https://media.example.com/posters/v1/abc';
@@ -89,9 +97,15 @@ describe('event card mappers', () => {
     ).toBeNull();
   });
 
-  it('prefers a published fan photo', () => {
+  it('never uses a fan photo as the cover, even when the concert has one', () => {
     const fan = { kind: 'image', status: 'published', secure_url: 'https://res.cloudinary.com/f.jpg', thumbnail_url: null, created_at: '2026-12-02' };
-    expect(mapEventCard({ ...row, media_assets: [fan] }).cover_image_url).toBe(fan.secure_url);
+    expect(mapEventCard({ ...row, media_assets: [fan] }).cover_image_url).toBe(poster.card);
+    const unposted = { ...row, image_url: null, poster_thumb_url: null, poster_url: null, media_assets: [fan] };
+    expect(mapEventCard(unposted).cover_image_url).toBeNull();
+    const mapEvent = mapMapEvent({ ...row, media_assets: [fan] }, new Map(), new Map());
+    expect(mapEvent.cover_sources).toEqual([poster.thumb, poster.card]);
+    expect(mapEvent.cover_image_url).toBe(poster.card);
+    expect(mapMapEvent(unposted, new Map(), new Map()).cover_sources).toEqual([]);
   });
 
   it('gives the map the thumbnail, then the card size, never the heavy original', () => {
@@ -104,5 +118,26 @@ describe('event card mappers', () => {
     expect(mapMapEvent(notMirrored, new Map(), new Map()).cover_sources).toEqual(['https://sala.test/cartel.jpg']);
     const insecure = { ...notMirrored, image_url: 'http://sala.test/cartel.jpg' };
     expect(mapMapEvent(insecure, new Map(), new Map()).cover_sources).toEqual([]);
+  });
+});
+
+describe('stalled covers', () => {
+  it('recognises our R2 renditions', () => {
+    expect(isPosterRendition(poster.thumb)).toBe(true);
+    expect(isPosterRendition(poster.card)).toBe(true);
+    expect(isPosterRendition(poster.original)).toBe(false);
+  });
+
+  it('keeps waiting on an R2 rendition: dropping it for the heavy original is worse', () => {
+    expect(stalledCoverNext(posterChain(poster, 'thumb'), 0)).toBeNull();
+    expect(stalledCoverNext(posterChain(poster, 'thumb'), 1)).toBeNull();
+  });
+
+  it('moves a hanging third-party original on to the next host', () => {
+    const urls = ['https://sala.test/cartel.jpg', 'https://sala.test/otro.jpg', 'https://cdn.deezer.com/artist.jpg'];
+    expect(stalledCoverNext(urls, 0)).toBe(2);
+    expect(stalledCoverNext(urls, 2)).toBeNull();
+    expect(stalledCoverNext(['https://sala.test/cartel.jpg', '/fotos/multitud-escenario.jpg'], 0)).toBe(1);
+    expect(stalledCoverNext([], 0)).toBeNull();
   });
 });
