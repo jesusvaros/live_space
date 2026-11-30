@@ -46,6 +46,9 @@ const serveFixtures = async (page: Page, delayMs: { value: number }) => {
     const path = url.pathname;
     const json = (body: unknown) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => undefined);
+    if (path === '/rest/v1/rpc/get_inicio_public') {
+      return json({ cities: [{ city: 'Madrid', event_count: 1, latitude: 40.42, longitude: -3.7 }], events: [card], festivals: [] });
+    }
     if (path === '/rest/v1/rpc/get_upcoming_cities') {
       return json([{ city: 'Madrid', event_count: 1, latitude: 40.42, longitude: -3.7 }]);
     }

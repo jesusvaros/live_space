@@ -5,8 +5,11 @@ import { fetchQuery, getQuerySnapshot, serializeQueryKey } from '../../../lib/qu
 import {
   fetchInicioPersonal,
   fetchInicioPublic,
+  fetchUpcomingCities,
   inicioPersonalLoadKey,
+  inicioPublicLoadKey,
   pendingSharedLoad,
+  pendingSharedLoadByPrefix,
   type InicioPersonal,
   type InicioPublic,
   type UpcomingCity,
@@ -14,7 +17,7 @@ import {
 import { eventCacheKey, primeCache } from '../../../data/pageCache';
 import { PERSIST_MAX_AGE } from '../../../lib/persistentCache';
 import { useAuth } from '../../../contexts/AuthContext';
-import type { Festival } from '../../../services/festival.service';
+import { festivalService, type Festival } from '../../../services/festival.service';
 import { isFollowingLocation, readStoredCity } from '../../agenda/agendaPrefs';
 import { DEFAULT_CITY } from '../../agenda/homeCity';
 import { inicioWindow } from '../inicioWindow';
@@ -52,21 +55,34 @@ export const eventsListQuery = inicioPublicQuery;
 
 /**
  * The city Inicio will most likely show before the cities arrive: the chosen
- * one, else Madrid. The city picker and the festivals come from that city's
- * bundle, so on a normal open the listing's request brings them too.
+ * one, else Madrid.
  */
 export const inicioGuessCity = () => (isFollowingLocation() ? null : readStoredCity()) || DEFAULT_CITY;
 
-const guessBundle = (range: InicioRange) => {
+/**
+ * The public bundle when Inicio is reading it now (any city: the cities and
+ * festivals are the same) or read it a moment ago; null otherwise, and the
+ * caller asks for its own small part instead of the whole bundle.
+ */
+const recentInicioPublic = async (range: InicioRange): Promise<InicioPublic | null> => {
+  // Effects of one render run in a row: let the listing's request start first.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const pending = pendingSharedLoadByPrefix<InicioPublic>(inicioPublicLoadKey({ ...range, city: undefined }));
+  if (pending) return pending.catch(() => null);
   const query = inicioPublicQuery({ ...range, city: inicioGuessCity() });
-  return fetchQuery<InicioPublic>(query.key, query.fn, query.options);
+  const snapshot = getQuerySnapshot<InicioPublic>(serializeQueryKey(query.key));
+  if (snapshot.data && !snapshot.fromCache && !snapshot.error && Date.now() - snapshot.updatedAt < query.options.ttlMs) {
+    return snapshot.data;
+  }
+  return null;
 };
 
+/** Cities with concerts in the window: from Inicio's bundle, else the small RPC alone (Ajustes, set-up). */
 export const upcomingCitiesQuery = (options: InicioRange) => {
   const days = Math.round((Date.parse(options.endIso) - Date.parse(options.startIso)) / DAY_MS);
   return {
     key: ['events:cities', options.startIso, options.endIso] as const,
-    fn: async () => (await guessBundle(options)).cities,
+    fn: async () => (await recentInicioPublic(options))?.cities ?? fetchUpcomingCities(options.startIso, options.endIso),
     options: {
       ttlMs: 5 * 60_000,
       persist: { maxAgeMs: PERSIST_MAX_AGE.publicList, key: `inicio:cities:${days}` },
@@ -74,10 +90,10 @@ export const upcomingCitiesQuery = (options: InicioRange) => {
   };
 };
 
-/** Upcoming festivals in every city: a slice of Inicio's public bundle. */
+/** Upcoming festivals in every city: from Inicio's bundle, else on their own. */
 export const upcomingFestivalsQuery = () => ({
   key: ['home:festivals'] as const,
-  fn: async () => (await guessBundle(inicioWindow())).festivals,
+  fn: async () => (await recentInicioPublic(inicioWindow()))?.festivals ?? festivalService.listUpcoming(),
   options: {
     ttlMs: 5 * 60_000,
     persist: { maxAgeMs: PERSIST_MAX_AGE.publicList },

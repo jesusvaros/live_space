@@ -628,6 +628,16 @@ export const shareInFlight = <T>(key: string, load: () => Promise<T>, windowMs =
 /** The shared request running now for this key, if any. */
 export const pendingSharedLoad = <T>(key: string) => (sharedLoads.get(key)?.promise as Promise<T> | undefined) ?? null;
 
+/** Any shared request running now whose key starts with `prefix`. */
+export const pendingSharedLoadByPrefix = <T>(prefix: string) => {
+  for (const [key, entry] of sharedLoads) if (key.startsWith(prefix)) return entry.promise as Promise<T>;
+  return null;
+};
+
+/** The shared-request key of Inicio's public bundle; without the city, the prefix of every city's. */
+export const inicioPublicLoadKey = (options: { startIso: string; endIso: string; city?: string | null }) =>
+  `inicio:public:${options.startIso}:${options.endIso}:${options.city === undefined ? '' : cityKeyOf(options.city)}`;
+
 const isMissingFunction =(error: { code?: string } | null) =>
   Boolean(error && (error.code === 'PGRST202' || error.code === '42883'));
 
@@ -661,7 +671,7 @@ let inicioPublicRpcMissing = false;
  * Until the function is deployed, the three queries it replaces.
  */
 export const fetchInicioPublic = (options: { startIso: string; endIso: string; city?: string | null }) =>
-  shareInFlight(`inicio:public:${options.startIso}:${options.endIso}:${cityKeyOf(options.city)}`, async (): Promise<InicioPublic> => {
+  shareInFlight(inicioPublicLoadKey({ ...options, city: options.city ?? null }), async (): Promise<InicioPublic> => {
     const city = options.city?.trim() || null;
     if (!inicioPublicRpcMissing) {
       const { data, error } = await supabase.rpc('get_inicio_public', {
