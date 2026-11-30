@@ -53,12 +53,24 @@ describe('known hosts', () => {
     source({ name: 'Sala A', base_url: 'https://grupo.example/a', is_active: false }),
     source({ name: 'Sala B', base_url: 'https://grupo.example/b', is_active: false }),
     source({ name: 'Agenda X', source_type: 'directory', base_url: 'https://www.agenda.example/', is_active: true }),
+    // Read from its ticket seller's venue page: only its own site is known.
+    source({
+      name: 'Sala La2',
+      base_url: 'https://www.ultimaentrada.com/recinto/sala-la2-sevilla/',
+      city: 'Sevilla',
+      metadata: { officialWebsite: 'https://lasala2.com/', structuredDataVerified: true },
+    }),
   ]);
 
   it('ticket sellers are trusted, subdomains included', () => {
     expect(knownHostFor('dice.fm', known)).toEqual({ trusted: true, venue: null });
     expect(knownHostFor('tickets.dice.fm', known)).toEqual({ trusted: true, venue: null });
     expect(knownHostFor('unknown.example', known)).toBeNull();
+  });
+
+  it('a ticket seller used as a venue source is neither trusted nor that venue', () => {
+    expect(knownHostFor('ultimaentrada.com', known)).toBeNull();
+    expect(knownHostFor('lasala2.com', known)).toEqual({ trusted: true, venue: { name: 'Sala La2', city: 'Sevilla' } });
   });
 
   it('a single-venue source gives its venue; inactive multi-venue sites are known but not trusted', () => {

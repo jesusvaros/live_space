@@ -48,7 +48,9 @@ export type ParserKey =
   | 'garaje-beat-agenda'
   | 'dabadaba-agenda'
   | 'escenario-santander-agenda'
-  | 'bar-mutante-agenda';
+  | 'bar-mutante-agenda'
+  | 'sala-x-agenda'
+  | 'ultimaentrada-venue';
 
 export type RawScrapedEvent = {
   sourceUrl: string;
