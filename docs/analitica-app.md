@@ -46,7 +46,7 @@ error, nunca el mensaje), `notificationType`.
 | --- | --- | --- |
 | `app_open` | — | una vez por arranque (`useAppAnalytics`, App.tsx) |
 | `screen` | `path` (`/concierto/:id`) | cada cambio de ruta |
-| `error` | `message` ≤ 200, `where` | errores no capturados (`captureErrors`); los timeouts y cortes de red no cuentan, van a `network_slow` |
+| `error` | `message` ≤ 200 (nunca vacío: `(empty string)`, `object{status,data}`…), `where`, `kind` (`exception` \| `rejection`), `type` (`TypeError`, `PostgrestError`, `DOMException`, `string`, `Event`…), `code` (`.code` o `.status`), `stack` (primeros frames), `source` (`fichero:línea:col`) | errores no capturados (`captureErrors`, app-kit ≥ 0.4.3); emails, query strings y tokens fuera del texto; los de extensiones del navegador no se envían; los timeouts y cortes de red no cuentan, van a `network_slow` |
 | `network_slow` | `query` (`agenda:history`, `discover:artist_stats`…, sin ids ni texto), `kind` (`timeout` \| `network`), `attempts`, `online`, `where` | una vez por consulta y arranque, cuando una consulta se rinde tras sus reintentos (`networkErrors.ts`, `queryClient`) |
 | `onboarding_step` | `flow` (`intro` \| `agenda`), `step` | Onboarding, AgendaSetup |
 | `onboarding_done` | `flow`, `result` (`skipped`, `signed_up`, `signed_in`, `completed`, `closed`), `step` | Onboarding, AgendaSetup |
