@@ -199,7 +199,6 @@ const Events: React.FC = () => {
         <CityListingSection
           events={events}
           city={city}
-          onOpenCityPicker={() => setPickerOpen(true)}
           loading={loading}
           error={loadError}
         />
