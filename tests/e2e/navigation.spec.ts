@@ -23,7 +23,7 @@ test('first open without an account shows the onboarding, which ends in the acco
 
   // Only once.
   await page.goto('/tabs/events');
-  await expect(page.getByRole('heading', { name: 'Cartelera' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Próximos conciertos' })).toBeVisible();
 });
 
 test('a concert QR opens the welcome and the picker without asking for an account', async ({ page }) => {
@@ -50,7 +50,7 @@ test('keeps unknown routes inside the public app', async ({ page }) => {
   await page.goto('/does-not-exist');
 
   await expect(page).toHaveURL(/\/tabs\/events$/);
-  await expect(page.getByRole('heading', { name: 'Cartelera' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Próximos conciertos' })).toBeVisible();
 });
 
 test('allows anonymous discovery and picking moments before signing in', async ({ page }) => {
@@ -60,7 +60,7 @@ test('allows anonymous discovery and picking moments before signing in', async (
   });
 
   await page.goto('/tabs/events');
-  await expect(page.getByRole('heading', { name: 'Cartelera' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Próximos conciertos' })).toBeVisible();
 
   await page.goto('/tabs/discover');
   await expect(page.getByRole('heading', { name: 'Explorar' })).toBeVisible();
