@@ -1,7 +1,18 @@
 import React from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { readReturnTo } from '../auth/returnTo';
-import AuthPanel, { authErrorToSpanish, type AuthPanelResult } from '../auth/AuthPanel';
+import type { AuthPanelResult } from '../auth/AuthPanel';
+
+// The form (and its sign-in code) loads as its own chunk: most launches never
+// show this screen, so it stays out of the main bundle.
+const AuthPanel = React.lazy(() =>
+  import('../auth/AuthPanel').then(module => {
+    const Panel: React.FC<{ linkError: string | null; onDone: (result: AuthPanelResult) => void }> = ({ linkError, onDone }) => (
+      <module.default initialError={linkError ? module.authErrorToSpanish(linkError) : ''} onDone={onDone} />
+    );
+    return { default: Panel };
+  }),
+);
 
 // Sign-in / sign-up screen of the app. Same look as the public landing:
 // concert photo, accent #ff5b2e, short Spanish copy.
@@ -50,11 +61,9 @@ const Welcome: React.FC = () => {
           <p className="m-0 text-base text-white/75">{reason ?? 'Tus fotos y vídeos del concierto, ordenados por canción.'}</p>
         </div>
 
-        <AuthPanel
-          key={location.key}
-          initialError={linkError ? authErrorToSpanish(linkError) : ''}
-          onDone={handleDone}
-        />
+        <React.Suspense fallback={<div className="min-h-[280px]" aria-busy="true" />}>
+          <AuthPanel key={location.key} linkError={linkError} onDone={handleDone} />
+        </React.Suspense>
 
         <button
           type="button"

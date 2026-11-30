@@ -14,8 +14,11 @@ const MerchOrders: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Expired reservations first go back to stock (lazily, no cron), so the
+    // list shows them as they are now.
     merchService
-      .myOrders()
+      .releaseExpired()
+      .then(() => merchService.myOrders())
       .then(setOrders)
       .catch(() => setOrders([]))
       .finally(() => setLoading(false));

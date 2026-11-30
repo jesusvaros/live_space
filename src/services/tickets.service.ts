@@ -1,6 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../api';
+import { markFeatureUsed } from '../features/live/dockSchedule';
 
 // «Tu entrada»: the fan's own ticket for an upcoming concert, in the private
 // «tickets» bucket (tickets/<user>/<event>/<file>). Only the owner can read it
@@ -54,6 +55,8 @@ export const ticketsService = {
     const path = `${userId}/${eventId}/${crypto.randomUUID()}.${extension}`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
     if (error) throw new Error('No se ha podido guardar la entrada. Prueba otra vez.');
+    // From now on the dock checks for tickets on every launch.
+    markFeatureUsed('tickets');
     const cache = await openCache();
     if (cache && extension !== 'pdf') await cache.put(cacheKey(path), new Response(file)).catch(() => undefined);
     return { path, isPdf: extension === 'pdf' };

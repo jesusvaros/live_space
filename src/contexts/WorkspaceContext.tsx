@@ -3,6 +3,9 @@ import { ManagedEntity } from '../lib/types';
 import { managementService } from '../services/management.service';
 import { useAuth } from './AuthContext';
 import { useWorkspaceStore } from '../store/appStore';
+import { useOnResume } from '../shared/hooks/useAppResume';
+
+const RESUME_REFRESH_MS = 60_000;
 
 interface WorkspaceContextType {
   managedEntities: ManagedEntity[];
@@ -101,25 +104,12 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     refreshWorkspaces();
   }, [profile?.id]);
 
-  useEffect(() => {
-    const handleResume = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (!profile?.id) return;
-      refreshWorkspaces().catch(() => undefined);
-    };
-
-    window.addEventListener('focus', handleResume);
-    window.addEventListener('pageshow', handleResume);
-    document.addEventListener('visibilitychange', handleResume);
-    document.addEventListener('resume', handleResume);
-
-    return () => {
-      window.removeEventListener('focus', handleResume);
-      window.removeEventListener('pageshow', handleResume);
-      document.removeEventListener('visibilitychange', handleResume);
-      document.removeEventListener('resume', handleResume);
-    };
-  }, [profile?.id]);
+  // Back from the background: the managed profiles again, at most once a
+  // minute (the four resume events count once, see useAppResume).
+  useOnResume(() => {
+    if (!profile?.id) return;
+    refreshWorkspaces().catch(() => undefined);
+  }, RESUME_REFRESH_MS);
 
   const activeWorkspace = useMemo(() => {
     if (!activeWorkspaceId) return null;

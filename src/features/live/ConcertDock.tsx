@@ -1,14 +1,47 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { IconBell, IconCamera, IconQrCode, IconTicket } from '../../components/icons';
 import { useAuth } from '../../contexts/AuthContext';
-import { merchService, type MerchOrder } from '../../services/merch.service';
-import { ticketsService, type TicketEvent, type TicketFile } from '../../services/tickets.service';
-import { TicketViewer } from '../tickets/TicketSlot';
+import type { MerchOrder } from '../../services/merch.service';
+import type { TicketEvent, TicketFile } from '../../services/tickets.service';
 import { eventNoticesService, noticeBody, noticeTitle, type EventNotice } from '../../services/eventNotices.service';
 import { useAppResume } from '../../shared/hooks/useAppResume';
 import { scheduleOpenNotification } from '../alerts/concertAlerts';
 import { useUserConcertHero } from '../events/hooks/useUserConcertHero';
+import {
+  hasUsedFeature,
+  isDue,
+  lastCheckedAt,
+  markFeatureUsed,
+  readSavedNotices,
+  rememberChecked,
+  saveNotices,
+  type DockFeature,
+} from './dockSchedule';
+
+// Tickets and merch code load only when the dock reads them (most people
+// never use either): they stay out of the main chunk.
+const loadTickets = () => import('../../services/tickets.service').then(module => module.ticketsService);
+const loadMerch = () => import('../../services/merch.service').then(module => module.merchService);
+const TicketViewer = React.lazy(() => import('../tickets/TicketSlot').then(module => ({ default: module.TicketViewer })));
+
+// What the dock already read since the app started (`<kind>:<user>`).
+const readThisLaunch = new Set<string>();
+
+/** Whether `kind` is due for `userId` now; marks it read when it is. */
+const takeTurn = (kind: 'notices' | DockFeature, userId: string, now = Date.now()) => {
+  const launchKey = `${kind}:${userId}`;
+  const due = isDue({
+    used: kind === 'notices' || hasUsedFeature(kind),
+    firstThisLaunch: !readThisLaunch.has(launchKey),
+    lastAt: lastCheckedAt(kind, userId),
+    now,
+  });
+  if (!due) return false;
+  readThisLaunch.add(launchKey);
+  rememberChecked(kind, userId, now);
+  return true;
+};
 
 // Floating over every tab, just above the tab bar:
 // - the merch pickup code, for the whole concert (from a few hours before
@@ -101,19 +134,29 @@ const ConcertDock: React.FC = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const resumeTick = useAppResume();
+  // By id: the user object changes (stored session → real one, token
+  // refreshes) without being a reason to ask again.
+  const userId = user?.id ?? null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
   const { hero, dismissPendingMoments } = useUserConcertHero();
   const [orders, setOrders] = useState<MerchOrder[]>([]);
   const [notices, setNotices] = useState<EventNotice[]>([]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setNotices([]);
       return undefined;
     }
-    let live = true;
+    // The last list first: the pill does not wait for the network.
+    setNotices(readSavedNotices<EventNotice>(userId));
+    if (!takeTurn('notices', userId)) return undefined;
     eventNoticesService.mine().then(list => {
-      if (!live) return;
+      // Signed out or someone else meanwhile: not theirs. (A resume
+      // meanwhile does not throw the answer away: it would not ask again.)
+      if (userIdRef.current !== userId) return;
       setNotices(list);
+      saveNotices(userId, list);
       const notified = readNotified();
       const fresh = list.filter(notice => !notified.includes(notice.id));
       fresh.forEach(notice => {
@@ -126,26 +169,27 @@ const ConcertDock: React.FC = () => {
         }).catch(() => undefined);
       });
       if (fresh.length) rememberNotified([...notified, ...fresh.map(notice => notice.id)]);
-    });
-    return () => {
-      live = false;
-    };
-  }, [user, resumeTick]);
+    }).catch(() => undefined);
+    return undefined;
+  }, [userId, resumeTick]);
   const [now, setNow] = useState(() => Date.now());
   const [tickets, setTickets] = useState<TicketEvent[]>([]);
   const [ticketFiles, setTicketFiles] = useState<TicketFile[] | null>(null);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setTickets([]);
       return undefined;
     }
-    let live = true;
-    ticketsService
-      .upcoming(user.id)
+    if (!takeTurn('tickets', userId)) return undefined;
+    loadTickets()
+      .then(service => service.upcoming(userId))
       .then(list => {
-        if (!live) return;
+        // Signed out or someone else meanwhile: not theirs. (A resume
+        // meanwhile does not throw the answer away: it would not ask again.)
+        if (userIdRef.current !== userId) return;
         setTickets(list);
+        if (list.length) markFeatureUsed('tickets');
         list.forEach(event => {
           void scheduleOpenNotification({
             key: `ticket:${event.id}`,
@@ -157,21 +201,21 @@ const ConcertDock: React.FC = () => {
         });
       })
       .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [user, resumeTick]);
+    return undefined;
+  }, [userId, resumeTick]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setOrders([]);
       return undefined;
     }
-    let live = true;
-    merchService
-      .myOrders()
+    if (!takeTurn('merch', userId)) return undefined;
+    loadMerch()
+      .then(service => service.myOrders())
       .then(list => {
-        if (!live) return;
+        // Signed out or someone else meanwhile: not theirs. (A resume
+        // meanwhile does not throw the answer away: it would not ask again.)
+        if (userIdRef.current !== userId) return;
         const active = list.filter(order => activeStatuses.has(order.status) && order.event);
         setOrders(active);
         // The code arrives as a notification half an hour before the concert.
@@ -188,10 +232,8 @@ const ConcertDock: React.FC = () => {
         });
       })
       .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [user, resumeTick]);
+    return undefined;
+  }, [userId, resumeTick]);
 
   // The window opens and closes on its own while the app stays open.
   useEffect(() => {
@@ -206,7 +248,9 @@ const ConcertDock: React.FC = () => {
   const liveTicket = pathname === '/tabs/events' ? undefined : tickets.find(event => ticketIsLive(event, now));
   const openTicket = async (event: TicketEvent) => {
     if (!user) return;
-    const files = await ticketsService.list(user.id, event.id).catch(() => []);
+    const files = await loadTickets()
+      .then(service => service.list(user.id, event.id))
+      .catch((): TicketFile[] => []);
     if (files.length) setTicketFiles(files);
     else navigate(`/event/${event.id}`);
   };
@@ -216,6 +260,7 @@ const ConcertDock: React.FC = () => {
   const notice = notices[0] ?? null;
   const dismissNotice = (item: EventNotice) => {
     setNotices(current => current.filter(entry => entry.id !== item.id));
+    if (user) saveNotices(user.id, readSavedNotices<EventNotice>(user.id).filter(entry => entry.id !== item.id));
     if (user) void eventNoticesService.dismiss(item.id, user.id).catch(() => undefined);
   };
 
@@ -276,7 +321,11 @@ const ConcertDock: React.FC = () => {
         </div>
       ) : null}
     </div>
-    <TicketViewer files={ticketFiles || []} isOpen={ticketFiles !== null} onClose={() => setTicketFiles(null)} />
+    {ticketFiles !== null ? (
+      <React.Suspense fallback={null}>
+        <TicketViewer files={ticketFiles} isOpen onClose={() => setTicketFiles(null)} />
+      </React.Suspense>
+    ) : null}
     </>
   );
 };

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { whenRequestsSettle } from '../../lib/requestCache';
 
 // One shared "the app came back" counter. focus, pageshow, visibilitychange
@@ -7,6 +7,9 @@ import { whenRequestsSettle } from '../../lib/requestCache';
 const MIN_AWAY_MS = 30_000;
 
 let tick = 0;
+// The tick a pull-to-refresh produced: listeners that skip a resume when
+// their data is recent still reload on it.
+let forcedTick = -1;
 let hiddenAt: number | null = null;
 const listeners = new Set<() => void>();
 
@@ -57,10 +60,34 @@ const getSnapshot = () => tick;
  * come back. Resolves once the requests it started have answered.
  */
 export const requestAppRefresh = async () => {
+  forcedTick = tick + 1;
   bump();
   // The forced refetches start in effects, after React renders the tick.
   await new Promise(resolve => setTimeout(resolve, 50));
   await whenRequestsSettle();
 };
 
+/** The tick came from requestAppRefresh (the person asked), not a plain resume. */
+export const isForcedResume = (resumeTick: number) => resumeTick === forcedTick;
+
 export const useAppResume = () => useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+/**
+ * Runs `task` when the app comes back (one tick for focus, pageshow,
+ * visibilitychange and resume together), at most once per `minIntervalMs`
+ * counted from mount or the last run. Pull-to-refresh always runs it.
+ */
+export const useOnResume = (task: () => void, minIntervalMs = 0) => {
+  const resumeTick = useAppResume();
+  const taskRef = useRef(task);
+  taskRef.current = task;
+  const lastTick = useRef(resumeTick);
+  const lastRun = useRef(Date.now());
+  useEffect(() => {
+    if (lastTick.current === resumeTick) return;
+    lastTick.current = resumeTick;
+    if (!isForcedResume(resumeTick) && Date.now() - lastRun.current < minIntervalMs) return;
+    lastRun.current = Date.now();
+    taskRef.current();
+  }, [resumeTick, minIntervalMs]);
+};

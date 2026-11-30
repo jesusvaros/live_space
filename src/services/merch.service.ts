@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../api';
 import { isMissingRelation } from './claims.service';
 import { compressProductPhoto } from '../features/merch/compressImage';
+import { markFeatureUsed } from '../features/live/dockSchedule';
 import { eventsWithReservableMerch, type MerchStandRow, type PaymentMethod } from '../features/merch/merchRules';
 
 export type { PaymentMethod } from '../features/merch/merchRules';
@@ -295,6 +296,7 @@ export const merchService = {
   // In-app payment: reserves the stock and opens Stripe Checkout. Returns the order id.
   async checkout(input: { eventId: string; sellerSubjectId: string; lines: { variantId: string; quantity: number }[] }) {
     const result = await invoke<{ orderId: string; url: string }>('merch-checkout', input);
+    markFeatureUsed('merch');
     await openExternal(result.url);
     return result.orderId;
   },
@@ -310,6 +312,7 @@ export const merchService = {
       const why = reason(error);
       throw new Error((why && RESERVE_ERRORS[why]) || 'No se ha podido reservar. Inténtalo de nuevo.');
     }
+    markFeatureUsed('merch');
     return String((data as { order_id: string }).order_id);
   },
 
@@ -319,15 +322,23 @@ export const merchService = {
     if (data !== true) throw new Error('Esta reserva ya no se puede cancelar.');
   },
 
+  /**
+   * Gives back the stock of reservations nobody collected. The order screens
+   * call it before reading; the dock (myOrders on launch) does not: the window
+   * of an expired reservation is already over, so it never floats.
+   */
+  releaseExpired: (eventId: string | null = null) => releaseExpired(eventId),
+
   async myOrders(): Promise<MerchOrder[]> {
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) return [];
-    await releaseExpired(null);
+    // The session on the device (no request): RLS checks the token anyway.
+    const { data: auth } = await supabase.auth.getSession();
+    const userId = auth.session?.user.id;
+    if (!userId) return [];
     const { data, error } = await withAtStandColumns<any[]>(atStand =>
       supabase
         .from('merch_orders')
         .select(orderColumns(atStand))
-        .eq('buyer_id', auth.user!.id)
+        .eq('buyer_id', userId)
         .neq('status', 'cancelled')
         .order('created_at', { ascending: false })
         .limit(100),
@@ -336,7 +347,9 @@ export const merchService = {
       if (isMissingRelation(error)) return [];
       throw error;
     }
-    return (data || []).map(mapOrder);
+    const orders = (data || []).map(mapOrder);
+    if (orders.length) markFeatureUsed('merch');
+    return orders;
   },
 
   async order(orderId: string): Promise<MerchOrder | null> {

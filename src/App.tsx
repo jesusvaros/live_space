@@ -17,7 +17,6 @@ import { useAuth } from './contexts/AuthContext';
 import { useWorkspace } from './contexts/WorkspaceContext';
 import AppBackHandler from './app/AppBackHandler';
 import AuthDeepLinks from './app/AuthDeepLinks';
-import AuthSheetHost from './auth/AuthSheetHost';
 import { hasSeenOnboarding } from './app/onboarding';
 import { clearReturnTo, readReturnTo, rememberReturnTo, readLeavingTo } from './auth/returnTo';
 import MomentNudges from './features/moments/MomentNudges';
@@ -29,6 +28,14 @@ import { useHomeCitySync } from './features/agenda/useHomeCity';
 import Welcome from './pages/Welcome';
 import Events from './pages/Events';
 import { lazyPage, registerRoutePreload } from './app/lazyPage';
+import { rememberMapOpened } from './app/mapVisits';
+import { whenRequestsSettle } from './lib/requestCache';
+import { whenIdle } from './lib/whenIdle';
+
+// The account sheet (and the sign-in form in it) is its own chunk, fetched
+// as soon as the shell renders; until it is there openAuthSheet falls back
+// to /welcome.
+const AuthSheetHost = React.lazy(() => import('./auth/AuthSheetHost'));
 
 // Screens load as separate chunks (app/lazyPage). The ones reachable from
 // the tabs are fetched in the background once the first screen is up, so
@@ -253,22 +260,35 @@ const AppRoutes = () => {
   profileCityRef.current = profile?.primary_city ?? null;
 
   useEffect(() => {
-    // After the first screen has painted, so it does not compete with it:
-    // the other screens' code, then (when idle) the other tabs' data.
+    if (pathname.startsWith('/tabs/map')) rememberMapOpened();
+  }, [pathname]);
+
+  useEffect(() => {
+    // Once the first screen's own requests have answered (not on a fixed
+    // timer: on a slow link that overlapped them) and the browser is idle:
+    // the other screens' code, then the other tabs' data.
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
-    const timer = window.setTimeout(() => {
-      preloadPages();
-      void import('./app/prefetchTabs').then(({ prefetchTabs, whenIdle }) => {
+    const start = async () => {
+      // Let the first screen start its requests (effects, cache hydration).
+      await new Promise(resolve => window.setTimeout(resolve, 300));
+      await whenRequestsSettle();
+      if (cancelled) return;
+      cancelIdle = whenIdle(() => {
         if (cancelled) return;
-        cancelIdle = whenIdle(() => {
+        preloadPages();
+        void import('./app/prefetchTabs').then(async ({ prefetchTabs, shouldSkipPrefetch }) => {
+          if (cancelled || shouldSkipPrefetch(navigator)) return;
+          // Whatever the screen asked for meanwhile goes first.
+          await whenRequestsSettle();
+          if (cancelled) return;
           void prefetchTabs({ pathname: pathnameRef.current, profileCity: profileCityRef.current });
         });
       });
-    }, 1500);
+    };
+    void start();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
       cancelIdle?.();
     };
   }, []);
@@ -277,7 +297,9 @@ const AppRoutes = () => {
     <>
       <AppBackHandler mainTabPath={mainTabHref} />
       <AuthDeepLinks />
-      <AuthSheetHost />
+      <React.Suspense fallback={null}>
+        <AuthSheetHost />
+      </React.Suspense>
       <FirstRunGate />
       <MomentNudges />
       <ConcertAlertsListener />
