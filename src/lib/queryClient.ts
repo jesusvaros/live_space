@@ -1,4 +1,5 @@
-import { cached, clearCached } from './requestCache';
+import { cached, clearCached, isRequestTimeout, onCacheResolved } from './requestCache';
+import { isTransientNetworkError, reportSlowRequest } from './networkErrors';
 import { onPersistentCacheHydrated, readPersisted, writePersisted } from './persistentCache';
 
 type QueryStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -48,10 +49,32 @@ export type QueryKey = string | readonly unknown[];
 export type FetchQueryOptions = {
   ttlMs?: number;
   inFlightTtlMs?: number;
+  /** How long each attempt waits. The request itself keeps running after it. */
   timeoutMs?: number;
   force?: boolean;
   persist?: QueryPersistOptions;
+  /**
+   * Extra attempts after a dropped connection (default 2). A timeout is
+   * retried once at most: the slow request keeps running behind the retry and
+   * whichever answers first wins.
+   */
+  retries?: number;
+  /** Wait before the first retry; each next one waits three times longer (default 1 s). */
+  retryDelayMs?: number;
 };
+
+const DEFAULT_RETRIES = 2;
+const DEFAULT_RETRY_DELAY_MS = 1_000;
+// Per attempt. Waiting longer does not make a slow answer come sooner: the
+// request is not cancelled, a retry runs alongside it.
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 15_000;
+
+/** Wait before retry number `attempt` (1-based): 1 s, 3 s, 9 s… */
+export const retryDelay = (attempt: number, baseMs = DEFAULT_RETRY_DELAY_MS) => baseMs * 3 ** (attempt - 1);
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 const state = new Map<string, QueryRecord<any>>();
 
@@ -132,6 +155,24 @@ export const subscribeQuery = (serializedKey: string, subscriber: () => void) =>
   };
 };
 
+const applySuccess = <T>(serializedKey: string, record: QueryRecord<T>, value: T) => {
+  record.status = 'success';
+  record.hasData = true;
+  record.data = value;
+  record.error = null;
+  record.updatedAt = Date.now();
+  record.fromCache = false;
+  if (record.persist) writePersisted(persistKeyOf(serializedKey, record.persist), value, record.persist);
+  notify(serializedKey);
+};
+
+// Every answer that reaches the request cache, including one that arrives
+// after its caller gave up waiting: the screen gets it as soon as it lands.
+onCacheResolved((serializedKey, value) => {
+  const record = state.get(serializedKey);
+  if (record) applySuccess(serializedKey, record, value);
+});
+
 export const fetchQuery = async <T>(
   queryKey: QueryKey,
   loader: () => Promise<T>,
@@ -151,27 +192,39 @@ export const fetchQuery = async <T>(
     notify(serializedKey);
   }
 
-  try {
-    const value = await cached(serializedKey, loader, {
-      ttlMs: options?.ttlMs,
-      inFlightTtlMs: options?.inFlightTtlMs,
-      timeoutMs: options?.timeoutMs,
-    });
-    record.status = 'success';
-    record.hasData = true;
-    record.data = value;
-    record.error = null;
-    record.updatedAt = Date.now();
-    record.fromCache = false;
-    if (record.persist) writePersisted(persistKeyOf(serializedKey, record.persist), value, record.persist);
-    notify(serializedKey);
-    return value;
-  } catch (error) {
-    record.error = error;
-    record.status = record.hasData ? 'success' : 'error';
-    record.updatedAt = Date.now();
-    notify(serializedKey);
-    throw error;
+  const retries = Math.max(0, options?.retries ?? DEFAULT_RETRIES);
+  const startedAt = Date.now();
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const value = await cached(serializedKey, loader, {
+        ttlMs: options?.ttlMs,
+        inFlightTtlMs: options?.inFlightTtlMs,
+        timeoutMs: options?.timeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS,
+      });
+      // The cache listener usually applied it already.
+      if (record.data !== value || record.fromCache || record.status !== 'success') {
+        applySuccess(serializedKey, record, value);
+      }
+      return value;
+    } catch (error) {
+      const transient = isTransientNetworkError(error);
+      const allowed = isRequestTimeout(error) ? Math.min(retries, 1) : retries;
+      if (transient && attempt <= allowed && !isOffline()) {
+        await sleep(retryDelay(attempt, options?.retryDelayMs));
+        // A late answer to an earlier attempt landed while waiting.
+        if (record.status === 'success' && !record.fromCache && record.updatedAt >= startedAt && record.hasData) {
+          return record.data as T;
+        }
+        continue;
+      }
+      // The late answer may still come; until then the error stands.
+      record.error = error;
+      record.status = record.hasData ? 'success' : 'error';
+      record.updatedAt = Date.now();
+      notify(serializedKey);
+      if (transient) reportSlowRequest(serializedKey, error, attempt);
+      throw error;
+    }
   }
 };
 

@@ -4,6 +4,7 @@ import { createAnalytics, webStorage } from '@jesusvaros/app-kit/analytics';
 import { supabase, supabaseConfig } from '../../lib/supabase';
 import { appScreenName } from './props';
 import { getAnalyticsSharing, saveAnalyticsSharing } from './settings';
+import { isTransientNetworkError, reportSlowRequest, setSlowRequestReporter } from '../../lib/networkErrors';
 
 // First-party usage analytics (docs/analitica-app.md): events queue on the device
 // (localStorage, like the rest of the app's device state) and go in batches to
@@ -55,10 +56,27 @@ export const flushAnalytics = (ms = 1500) =>
 
 let started = false;
 
+/**
+ * A slow or dropped connection is expected on a phone, not a bug: it becomes
+ * one `network_slow` per query and launch, never an `error`. Registered
+ * before captureErrors so it can keep a stray rejection (a request whose
+ * caller forgot to catch) out of the error events.
+ */
+const captureSlowNetwork = () => {
+  setSlowRequestReporter(report => track('network_slow', { ...report, where: appScreenName(window.location.pathname) }));
+  window.addEventListener('unhandledrejection', event => {
+    if (!isTransientNetworkError(event.reason)) return;
+    reportSlowRequest('unhandled', event.reason, 1);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  });
+};
+
 /** Once per launch: errors → `error` events and `app_open`. */
 export const startAnalytics = () => {
   if (started) return;
   started = true;
+  captureSlowNetwork();
   analytics.captureErrors({ where: () => appScreenName(window.location.pathname) });
   track('app_open');
 };

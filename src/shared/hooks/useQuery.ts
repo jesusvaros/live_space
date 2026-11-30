@@ -54,16 +54,31 @@ export const useQuery = <T>(
         ttlMs: options?.ttlMs,
         inFlightTtlMs: options?.inFlightTtlMs,
         timeoutMs: options?.timeoutMs,
+        retries: options?.retries,
         force,
         persist,
       }),
-    [options?.inFlightTtlMs, options?.timeoutMs, options?.ttlMs, persist, serializedKey]
+    [options?.inFlightTtlMs, options?.retries, options?.timeoutMs, options?.ttlMs, persist, serializedKey]
   );
+
+  // The failure is already in the snapshot (error / refreshFailed): a
+  // rejection left unhandled here became an `error` event in analytics for
+  // every slow request.
+  const runQuietly = useCallback((force = false) => run(force).catch(() => undefined), [run]);
 
   useEffect(() => {
     if (!enabled) return;
-    void run();
-  }, [enabled, run]);
+    void runQuietly();
+  }, [enabled, runQuietly]);
+
+  // Back online after a failure: try again without waiting for a tap.
+  const failed = snapshot.error != null;
+  useEffect(() => {
+    if (!enabled || !failed || typeof window === 'undefined') return undefined;
+    const onOnline = () => void runQuietly(true);
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [enabled, failed, runQuietly]);
 
   // Only a real resume forces a refetch. A new key also gives a new `run`,
   // and that must not count as a resume: the effect above already loads it,
@@ -78,8 +93,8 @@ export const useQuery = <T>(
     }
     if (lastResumeTick.current === resumeTick) return;
     lastResumeTick.current = resumeTick;
-    void run(true);
-  }, [enabled, refetchOnResume, resumeTick, run]);
+    void runQuietly(true);
+  }, [enabled, refetchOnResume, resumeTick, runQuietly]);
 
   const data = (snapshot.data ?? options?.initialData) as T | undefined;
   const loading = snapshot.status === 'loading' || (enabled && data === undefined);
@@ -91,6 +106,10 @@ export const useQuery = <T>(
     error,
     status: snapshot.status,
     fromCache: snapshot.fromCache,
+    /** There is data on screen (maybe saved earlier) but the last refresh failed. */
+    refreshFailed: snapshot.status === 'success' && snapshot.error != null,
     refetch: () => run(true),
+    /** Like refetch, for a «Reintentar» button: the outcome shows in the snapshot, never rejects. */
+    retry: () => runQuietly(true),
   };
 };

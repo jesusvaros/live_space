@@ -86,6 +86,15 @@ Cada pantalla pinta primero lo que mostró la última vez y lo refresca detrás
   peticiones en vuelo y `force`. Con la opción `persist` (edad máxima, `userId`
   si es de una persona, `key` estable si la clave cambia cada día) el resultado
   se guarda en IndexedDB (`src/lib/persistentCache.ts`, base `live-space-cache`).
+- Red lenta (`src/lib/requestCache.ts`, `queryClient.ts`, `networkErrors.ts`):
+  cada intento espera 15 s, pero la petición no se cancela; si contesta tarde,
+  su respuesta se guarda y llega a la pantalla igualmente. Un corte de red se
+  reintenta dos veces (1 s, 3 s) y un timeout una, en paralelo con la petición
+  lenta (gana la primera que conteste). Al rendirse, la pantalla conserva lo
+  que tenía y `useQuery` da `refreshFailed`/`error` y `retry` para un
+  «Reintentar» discreto (Explorar: `DiscoverRetry`). Al volver la conexión
+  (`online`) se reintenta solo. Los timeouts no son `error` en la analítica:
+  van como `network_slow`, uno por consulta y arranque.
 - `src/data/pageCache.ts`: instantáneas de concierto, artista, sala y
   «Conciertos pasados» (7 días). Las de artista, sala y pasados llevan momentos
   de otras personas, que dependen de quién mira (bloqueos): se guardan por
