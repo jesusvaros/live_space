@@ -2,7 +2,7 @@ import { cached, clearCached, isRequestTimeout, onCacheResolved } from './reques
 import { isTransientNetworkError, reportSlowRequest } from './networkErrors';
 import { onPersistentCacheHydrated, readPersisted, writePersisted } from './persistentCache';
 
-type QueryStatus = 'idle' | 'loading' | 'success' | 'error';
+export type QueryStatus = 'idle' | 'loading' | 'success' | 'error';
 
 type QueryRecord<T> = {
   status: QueryStatus;

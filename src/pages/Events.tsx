@@ -10,7 +10,9 @@ import CityListingSection from '../features/events/sections/CityListingSection';
 import FollowingSection from '../features/events/sections/FollowingSection';
 import FestivalsSection from '../features/events/sections/FestivalsSection';
 import { useAuth } from '../contexts/AuthContext';
-import { useEventsList, useUpcomingCities } from '../features/events/hooks/useEventsList';
+import { useEventsList, useInicioPersonal, useUpcomingCities } from '../features/events/hooks/useEventsList';
+import { followsPending, forYouPending, personalPending, type FollowsLoad } from '../features/events/homeLoading';
+import { Skeleton } from '../components/ui/Skeleton';
 import { useFollowedEvents } from '../features/events/hooks/useFollowedEvents';
 import { useNearbyEvents } from '../features/events/hooks/useNearbyEvents';
 import { useUserConcertHero } from '../features/events/hooks/useUserConcertHero';
@@ -36,7 +38,7 @@ const NEARBY_RADIUS_KM = 50;
 // How far a city's venues can sit from its representative point.
 const CITY_SPREAD_KM = 30;
 const Events: React.FC = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   // No set-up screen forced after the account: «Según tus gustos» offers it.
   // The chosen city is one for the whole app (device + profile, see
@@ -159,9 +161,24 @@ const Events: React.FC = () => {
   const followedEvents = useFollowedEvents(followedEntities, { startIso, endIso });
   const tastes = useMemo(() => readTastes(), []);
 
+  // Loading with nothing saved: each section keeps its place with a skeleton
+  // instead of showing its empty state (or nothing) and filling in later.
+  const { personal, status: personalStatus } = useInicioPersonal();
+  const load: FollowsLoad = {
+    authLoading,
+    signedIn: Boolean(user),
+    personalStatus,
+    hasPersonal: personal !== undefined,
+    entitiesShown: followedEntities.length,
+    entitiesExpected: personal?.entities.length ?? 0,
+  };
+  const personalLoading = personalPending(load);
+  const followingLoading = followsPending(load);
+  const forYouLoading = forYouPending({ ...load, listingsLoading: loading });
+
   const sections: Record<HomeSectionKey, React.ReactNode> = {
-    going: <GoingSection userId={user?.id ?? null} />,
-    friends: <FriendsSection userId={user?.id ?? null} />,
+    going: <GoingSection userId={user?.id ?? null} loading={personalLoading} />,
+    friends: <FriendsSection userId={user?.id ?? null} loading={personalLoading} />,
     forYou: (
       <ForYouSection
         events={events}
@@ -170,9 +187,12 @@ const Events: React.FC = () => {
         tastes={tastes}
         frequentVenues={history.venues}
         signedIn={Boolean(user)}
+        loading={forYouLoading}
       />
     ),
-    following: <FollowingSection events={followedEvents} entities={followedEntities} signedIn={Boolean(user)} />,
+    following: (
+      <FollowingSection events={followedEvents} entities={followedEntities} signedIn={Boolean(user)} loading={followingLoading} />
+    ),
     festivals: <FestivalsSection />,
     listings: (
       <div className="px-4 pt-8">
@@ -217,6 +237,9 @@ const Events: React.FC = () => {
             Cambiar
           </button>
         </div>
+      ) : !pickedCity && !followingLocation ? (
+        // The cities are on their way: the question will be here, keep its place.
+        <Skeleton className="mx-4 mb-3 h-[66px] border border-dashed border-app-line" />
       ) : null}
 
       <TimelineHeroSection

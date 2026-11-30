@@ -8,6 +8,7 @@ import { EventListItem } from '../types';
 import { getEventCoverSources, getPrimaryArtistName } from '../utils';
 import CoverImage from '../../../components/ui/CoverImage';
 import HomeSectionHeader from './HomeSectionHeader';
+import HomeSectionSkeleton from './HomeSectionSkeleton';
 import { IconHeart } from '../../../components/icons';
 
 type ForYouSectionProps = {
@@ -17,6 +18,8 @@ type ForYouSectionProps = {
   tastes: string[];
   frequentVenues: HistoryEntry[];
   signedIn: boolean;
+  /** The session, whom they follow or the city's concerts are on their way. */
+  loading?: boolean;
 };
 
 const MAX_ITEMS = 6;
@@ -32,7 +35,7 @@ const dateLabel = (startsAt: number) => {
 
 // "Para ti": the city's upcoming concerts ranked by who the user follows,
 // then their genres, then the venues they go to most.
-const ForYouSection: React.FC<ForYouSectionProps> = ({ events, city, entities, tastes, frequentVenues, signedIn }) => {
+const ForYouSection: React.FC<ForYouSectionProps> = ({ events, city, entities, tastes, frequentVenues, signedIn, loading = false }) => {
   const navigate = useNavigate();
 
   const picks = useMemo(() => {
@@ -72,6 +75,9 @@ const ForYouSection: React.FC<ForYouSectionProps> = ({ events, city, entities, t
   }, [city, entities, events, frequentVenues, tastes]);
 
   const hasSignals = entities.length > 0 || tastes.length > 0 || frequentVenues.length > 0;
+
+  // Not «Nada que encaje» (or «Entra») before the data is there.
+  if (loading && picks.length === 0) return <HomeSectionSkeleton variant="rows" label="Cargando recomendaciones" />;
 
   if (!signedIn) {
     return (

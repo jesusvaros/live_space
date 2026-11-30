@@ -21,6 +21,7 @@ import { festivalService, type Festival } from '../../../services/festival.servi
 import { isFollowingLocation, readStoredCity } from '../../agenda/agendaPrefs';
 import { DEFAULT_CITY } from '../../agenda/homeCity';
 import { inicioWindow } from '../inicioWindow';
+import { queryPending } from '../homeLoading';
 
 const EMPTY_EVENTS: EventListItem[] = [];
 const EMPTY_CITIES: UpcomingCity[] = [];
@@ -149,11 +150,14 @@ export const useUpcomingCities = (options: { startIso: string; endIso: string })
   return { cities: data || EMPTY_CITIES, ready: status === 'success' || status === 'error', failed: status === 'error' };
 };
 
-/** Festivals not over yet, soonest first. */
+/**
+ * Festivals not over yet, soonest first; `loading` while they are on their
+ * way and nothing is saved (the section keeps its place meanwhile).
+ */
 export const useUpcomingFestivals = () => {
   const query = useMemo(() => upcomingFestivalsQuery(), []);
-  const { data } = useQuery<Festival[]>(query.key, query.fn, { ...query.options, initialData: EMPTY_FESTIVALS });
-  return data || EMPTY_FESTIVALS;
+  const { data, status } = useQuery<Festival[]>(query.key, query.fn, query.options);
+  return { festivals: data || EMPTY_FESTIVALS, loading: queryPending(status, data !== undefined) };
 };
 
 /**

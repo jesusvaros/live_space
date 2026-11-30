@@ -6,8 +6,13 @@ import { getEventCoverImage } from '../utils';
 import { EventListItem } from '../types';
 import HomeSectionHeader from './HomeSectionHeader';
 import { IconTicket } from '../../../components/icons';
+import HomeSectionSkeleton from './HomeSectionSkeleton';
 
-type GoingSectionProps = { userId: string | null };
+type GoingSectionProps = {
+  userId: string | null;
+  /** Their data is on its way and nothing is saved: keep the section's place. */
+  loading?: boolean;
+};
 
 type Plan = { event: EventListItem; going: boolean };
 
@@ -15,7 +20,7 @@ const EMPTY: Plan[] = [];
 
 // "Voy": the concerts the user said they are going to, then the ones they
 // saved, soonest first. Hidden while there are none.
-const GoingSection: React.FC<GoingSectionProps> = ({ userId }) => {
+const GoingSection: React.FC<GoingSectionProps> = ({ userId, loading = false }) => {
   const navigate = useNavigate();
   // Tonight's concert stays listed for a few hours after doors.
   const fromIso = useMemo(() => new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), []);
@@ -40,6 +45,7 @@ const GoingSection: React.FC<GoingSectionProps> = ({ userId }) => {
       ? list.filter(plan => Date.parse(plan.event.starts_at) >= from)
       : list;
   }, [data, fromIso]);
+  if (loading && plans.length === 0) return <HomeSectionSkeleton variant="posters" label="Cargando tus planes" />;
   if (!userId || plans.length === 0) return null;
 
   return (

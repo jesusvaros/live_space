@@ -6,6 +6,7 @@ import CoverImage from '../../../components/ui/CoverImage';
 import { posterSrcSet } from '../../../lib/eventCover';
 import { EventListItem } from '../types';
 import { heroSlidesToMount } from './heroSlides';
+import { Skeleton } from '../../../components/ui/Skeleton';
 
 type TimelineHeroSectionProps = {
   state: UserConcertHeroState;
@@ -74,7 +75,7 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
   const title = 'm-0 font-poster text-[46px] leading-[0.88] text-app-ink';
 
   if (state.kind === 'loading') {
-    return <section className={`${shell} animate-pulse`} aria-hidden />;
+    return <Skeleton className="mx-4 h-[200px]" />;
   }
 
   if (state.kind === 'cold_start') {

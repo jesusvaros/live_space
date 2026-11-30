@@ -6,11 +6,14 @@ import { FollowedEntity } from '../../../hooks/useFollowedEntities';
 import { EventListItem } from '../types';
 import { getPrimaryArtistName } from '../utils';
 import HomeSectionHeader from './HomeSectionHeader';
+import HomeSectionSkeleton from './HomeSectionSkeleton';
 
 type FollowingSectionProps = {
   events: EventListItem[];
   entities: FollowedEntity[];
   signedIn: boolean;
+  /** Whom they follow is on its way and nothing is saved. */
+  loading?: boolean;
 };
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -34,7 +37,7 @@ type FollowedEvent = { event: EventListItem; reason: string; startsAt: Date };
 
 // "Lo que sigues": followed artists and venues, ringed when they play this
 // week, and the next concerts that involve them.
-const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, signedIn }) => {
+const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, signedIn, loading = false }) => {
   const navigate = useNavigate();
 
   const { upcoming, soonIds } = useMemo(() => {
@@ -70,6 +73,8 @@ const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, s
     () => [...entities].sort((left, right) => Number(soonIds.has(right.id)) - Number(soonIds.has(left.id))),
     [entities, soonIds],
   );
+
+  if (loading && entities.length === 0) return <HomeSectionSkeleton variant="avatars" label="Cargando lo que sigues" />;
 
   if (!signedIn || entities.length === 0) {
     return (

@@ -4,17 +4,19 @@ import GeneratedPoster from '../../../components/ui/GeneratedPoster';
 import { festivalDateRange } from '../../../services/festival.service';
 import { useUpcomingFestivals } from '../hooks/useEventsList';
 import HomeSectionHeader from './HomeSectionHeader';
+import HomeSectionSkeleton from './HomeSectionSkeleton';
 import { IconFlag } from '../../../components/icons';
 
-// Upcoming festivals in every city: poster, dates and place. Hidden while
-// there are none.
+// Upcoming festivals in every city: poster, dates and place. Hidden when
+// there are none; a skeleton holds its place while they load.
 const FestivalsSection: React.FC = () => {
   const navigate = useNavigate();
   // Saved across restarts: the row is there on the first paint instead of
   // pushing the listings down when it arrives. It comes with Inicio's public
   // data (one request with the listings and the cities).
-  const festivals = useUpcomingFestivals();
+  const { festivals, loading } = useUpcomingFestivals();
 
+  if (loading) return <HomeSectionSkeleton variant="posters" wide label="Cargando festivales" />;
   if (festivals.length === 0) return null;
 
   return (

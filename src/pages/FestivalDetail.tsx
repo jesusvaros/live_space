@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../api';
 import AppShell from '../components/AppShell';
-import { Spinner } from '../components/ui/AppPrimitives';
+import { DetailSkeleton } from '../components/ui/AppPrimitives';
 import DetailHeader from '../components/ui/DetailHeader';
 import GeneratedPoster from '../components/ui/GeneratedPoster';
 import MomentGrid from '../components/ui/MomentGrid';
@@ -144,11 +144,7 @@ const FestivalDetail: React.FC = () => {
   return (
     <AppShell headerProps={null} contentRef={contentRef}>
       <DetailHeader title={festival?.name || 'Festival'} scrollRef={contentRef} fallbackHref="/tabs/events" />
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Spinner />
-        </div>
-      ) : null}
+      {loading ? <DetailSkeleton heroHeight={340} /> : null}
       {!loading && error ? <p className="p-4 text-sm text-rose-400">{error}</p> : null}
 
       {!loading && festival ? (
