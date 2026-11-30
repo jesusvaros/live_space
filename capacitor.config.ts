@@ -6,8 +6,12 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#0d0e12',
   plugins: {
+    // Off: patching window.fetch sends every request over the native bridge
+    // (no streaming, AbortSignal ignored, so supabaseClient's timeout never
+    // fires). The one caller that needs CORS-free HTTP (oEmbed lookups in
+    // src/features/socialImport/oembed.ts) calls CapacitorHttp by name.
     CapacitorHttp: {
-      enabled: true
+      enabled: false
     },
     // Native Google / Apple sign-in (src/auth/nativeSocialLogin.ts). Only the
     // providers we use are bundled.

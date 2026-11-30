@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { supabase } from '../../lib/supabase';
 import {
   canonicalTikTokUrl,
@@ -54,6 +55,22 @@ const isMetadata = (value: unknown): value is SocialMetadata =>
   typeof (value as SocialMetadata).externalId === 'string' &&
   ['instagram', 'tiktok', 'youtube'].includes((value as SocialMetadata).source);
 
+// GET a JSON endpoint without CORS on native: the app no longer patches
+// window.fetch with CapacitorHttp (capacitor.config.ts), so the native HTTP
+// client is called by name here. On the web, a plain fetch.
+const getJson = async (url: string): Promise<Record<string, unknown> | null> => {
+  const headers = { accept: 'application/json' };
+  if (Capacitor.isNativePlatform()) {
+    const response = await CapacitorHttp.get({ url, headers, responseType: 'json' });
+    if (response.status < 200 || response.status >= 300) return null;
+    const data: unknown = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  }
+  const response = await fetch(url, { headers });
+  if (!response.ok) return null;
+  return (await response.json()) as Record<string, unknown>;
+};
+
 // The public oEmbed endpoints, straight from the device. Native builds go
 // through CapacitorHttp (no CORS); on the web only TikTok allows it.
 const publicOEmbed = async (parsed: ParsedSocialUrl): Promise<SocialMetadata | null> => {
@@ -61,9 +78,8 @@ const publicOEmbed = async (parsed: ParsedSocialUrl): Promise<SocialMetadata | n
   const endpoint = parsed.source === 'youtube'
     ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(parsed.url)}`
     : `https://www.tiktok.com/oembed?url=${encodeURIComponent(parsed.url)}`;
-  const response = await fetch(endpoint, { headers: { accept: 'application/json' } });
-  if (!response.ok) return null;
-  const data = (await response.json()) as Record<string, unknown>;
+  const data = await getJson(endpoint);
+  if (!data) return null;
 
   let externalId = parsed.externalId;
   let url = parsed.url;

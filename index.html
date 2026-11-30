@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0d0e12" />
     <title>Live Space</title>
-    <!-- Fonts load without blocking the first paint (the app must open offline too). -->
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,700..900&amp;family=IBM+Plex+Mono:wght@500;600&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Space+Grotesk:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'" />
+    <!-- Open the connections the first screen needs while the JS downloads:
+         the Supabase API (fetch with CORS, hence crossorigin) and the R2 bucket
+         that serves posters and moments (plain img/video, no crossorigin).
+         Fonts are self-hosted from the build (src/index.css). -->
+    <link rel="preconnect" href="https://gtlqfmzlbxhhkjqdsqvq.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://pub-0df5aa6ba7764f61844da3b506fe5bbf.r2.dev" />
   </head>
   <body style="margin: 0; background: #0d0e12">
     <div id="root"></div>
