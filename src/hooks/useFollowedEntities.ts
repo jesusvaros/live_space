@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase';
 import { cached } from '../lib/requestCache';
 import { useAuth } from '../contexts/AuthContext';
 import { PERSIST_MAX_AGE, readPersisted, writePersisted } from '../lib/persistentCache';
+import { mapFollowedEntities } from '../data/eventQueries';
+import { recentInicioPersonal } from '../features/events/hooks/useEventsList';
 
 export type FollowedEntity = {
   subjectId: string;
@@ -47,6 +49,13 @@ export const useFollowedEntities = (followedSubjectIds: Set<string>) => {
     cached(
       `followed-entities:${ids.join(',')}`,
       async () => {
+        // Inicio's personal data is loading (or just loaded) for these same
+        // follows: it carries the entities, no requests of their own.
+        const inicio = recentInicioPersonal(userId);
+        if (inicio) {
+          const personal = await inicio.catch(() => null);
+          if (personal && [...personal.follows].sort().join(',') === ids.join(',')) return personal.entities;
+        }
         const [artists, venues, festivals] = await Promise.all([
           supabase.from('v_subject_artists').select('subject_id,id,name,city,avatar_url').in('subject_id', ids),
           supabase.from('v_subject_venues').select('subject_id,id,name,city,photos,cover_image_url').in('subject_id', ids),
@@ -54,35 +63,12 @@ export const useFollowedEntities = (followedSubjectIds: Set<string>) => {
         ]);
         if (artists.error) throw artists.error;
         if (venues.error) throw venues.error;
-        const list: FollowedEntity[] = [
-          ...(artists.data || []).map((row: any) => ({
-            subjectId: String(row.subject_id),
-            kind: 'artist' as const,
-            id: String(row.id),
-            name: String(row.name ?? ''),
-            imageUrl: row.avatar_url ?? null,
-            city: row.city ?? null,
-          })),
-          ...(venues.data || []).map((row: any) => ({
-            subjectId: String(row.subject_id),
-            kind: 'venue' as const,
-            id: String(row.id),
-            name: String(row.name ?? ''),
-            imageUrl: row.cover_image_url ?? (row.photos || [])[0] ?? null,
-            city: row.city ?? null,
-          })),
+        return mapFollowedEntities({
+          artists: artists.data,
+          venues: venues.data,
           // Before the festivals migration the view is missing; skip it.
-          ...(festivals.error ? [] : festivals.data || []).map((row: any) => ({
-            subjectId: String(row.subject_id),
-            kind: 'festival' as const,
-            id: String(row.id),
-            name: String(row.name ?? ''),
-            imageUrl: row.cover_image_url ?? null,
-            city: row.city ?? null,
-          })),
-        ];
-        // Callers reorder by upcoming concerts; alphabetical keeps it stable.
-        return list.sort((left, right) => left.name.localeCompare(right.name, 'es'));
+          festivals: festivals.error ? [] : festivals.data,
+        });
       },
       { ttlMs: 30_000 },
     )

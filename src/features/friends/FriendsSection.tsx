@@ -2,12 +2,9 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '../../components/ui/Avatar';
 import { IconChevronRight, IconUser } from '../../components/icons';
-import { useAuth } from '../../contexts/AuthContext';
-import { fetchEventCards } from '../../data/eventQueries';
-import { PERSIST_MAX_AGE } from '../../lib/persistentCache';
-import { friendsService, groupByEvent, type FriendGoing, type Person } from '../../services/friends.service';
+import { groupByEvent, type FriendGoing, type Person } from '../../services/friends.service';
 import { FOLLOWS_CHANGED } from './followsChanged';
-import { useQuery } from '../../shared/hooks/useQuery';
+import { useInicioPersonal } from '../events/hooks/useEventsList';
 import EventPosterTile from '../events/components/EventPosterTile';
 import HomeSectionHeader from '../events/sections/HomeSectionHeader';
 import type { EventListItem } from '../events/types';
@@ -16,11 +13,9 @@ import FriendAvatars from './FriendAvatars';
 
 export type FriendPlan = { event: EventListItem; friends: FriendGoing[] };
 export type FollowedPerson = Pick<Person, 'id' | 'name' | 'avatarUrl'>;
-type FriendsData = { plans: FriendPlan[]; people: FollowedPerson[] };
 
 const EMPTY: FriendPlan[] = [];
 const NOBODY: FollowedPerson[] = [];
-const EMPTY_DATA: FriendsData = { plans: EMPTY, people: NOBODY };
 
 /** «Ana», «Ana y Luis», «Ana y 3 más». */
 export const friendsLabel = (friends: Pick<FriendGoing, 'name'>[]) => {
@@ -133,42 +128,30 @@ export const FriendsSectionView: React.FC<{
 // going to (only if they share their plans). Only for signed-in people.
 const FriendsSection: React.FC<{ userId: string | null }> = ({ userId }) => {
   const navigate = useNavigate();
-  const { profile } = useAuth();
-  const mySubjectId = profile?.subject_id ?? null;
   const fromIso = useMemo(() => new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), []);
 
-  const { data, refetch } = useQuery<FriendsData>(
-    ['home:friends', userId ?? '', mySubjectId ?? ''],
-    async () => {
-      if (!userId) return EMPTY_DATA;
-      const [going, mine] = await Promise.all([
-        friendsService.going({ from: fromIso }),
-        mySubjectId ? friendsService.myPeople(mySubjectId) : Promise.resolve([]),
-      ]);
-      const people = mine.filter(person => person.iFollow).map(({ id, name, avatarUrl }) => ({ id, name, avatarUrl }));
-      const groups = groupByEvent(going);
-      if (groups.length === 0) return { plans: EMPTY, people };
-      const events = await fetchEventCards({ eventIds: groups.map(group => group.eventId), startIso: fromIso });
-      const byId = new Map(events.map(event => [event.id, event]));
-      const plans = groups
-        .map(group => ({ event: byId.get(group.eventId), friends: group.friends }))
-        .filter((plan): plan is FriendPlan => Boolean(plan.event));
-      return { plans, people };
-    },
-    {
-      enabled: Boolean(userId),
-      ttlMs: 30_000,
-      initialData: EMPTY_DATA,
-      persist: { maxAgeMs: PERSIST_MAX_AGE.user, userId, key: 'inicio:people-going' },
-    },
-  );
+  // A slice of Inicio's personal data (one request for every section).
+  const { personal, refetch } = useInicioPersonal();
+  const data = useMemo(() => {
+    if (!personal) return null;
+    const people = personal.people.length
+      ? personal.people.map(({ id, name, avatarUrl }) => ({ id, name, avatarUrl }))
+      : NOBODY;
+    const byId = new Map(personal.events.map(event => [event.id, event]));
+    // Tonight's concert stays a few hours after doors; nothing older.
+    const from = Date.parse(fromIso);
+    const plans = groupByEvent(personal.friendsGoing.filter(row => Date.parse(row.startsAt) >= from))
+      .map(group => ({ event: byId.get(group.eventId), friends: group.friends }))
+      .filter((plan): plan is FriendPlan => Boolean(plan.event));
+    return { plans: plans.length ? plans : EMPTY, people };
+  }, [fromIso, personal]);
 
   // Following or unfollowing someone anywhere shows up here straight away.
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
   useEffect(() => {
     if (!userId) return undefined;
-    const reload = () => void refetchRef.current().catch(() => undefined);
+    const reload = () => void refetchRef.current();
     window.addEventListener(FOLLOWS_CHANGED, reload);
     return () => window.removeEventListener(FOLLOWS_CHANGED, reload);
   }, [userId]);

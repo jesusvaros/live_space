@@ -7,6 +7,7 @@ import { cached, setCached } from '../lib/requestCache';
 import { enableConcertAlerts } from '../features/alerts/concertAlerts';
 import { PERSIST_MAX_AGE, readPersisted, writePersisted } from '../lib/persistentCache';
 import { track } from '../features/analytics/analytics';
+import { recentInicioPersonal, refreshInicioPersonal } from '../features/events/hooks/useEventsList';
 
 /** What is followed, for the `follow` event. */
 export type FollowKind = 'artist' | 'venue' | 'festival' | 'profile' | 'subject';
@@ -45,6 +46,13 @@ export const useFollowedSubjects = () => {
     cached(
       `follows:${followerSubjectId}`,
       async () => {
+        // Inicio's personal data is loading (or just loaded): it carries the
+        // same list, no request of its own.
+        const inicio = recentInicioPersonal(userId);
+        if (inicio) {
+          const personal = await inicio.catch(() => null);
+          if (personal) return personal.follows;
+        }
         const { data: rows, error } = await supabase
           .from('follows')
           .select('target_subject_id')
@@ -109,6 +117,8 @@ export const useFollowedSubjects = () => {
 
         setCached(`follows:${followerSubjectId}`, Array.from(next), { ttlMs: 10_000 });
         saveFollows(userId, next);
+        // Inicio's «Lo que sigues» and «Gente que sigues» read it again.
+        void refreshInicioPersonal(userId);
         if (kind === 'profile' || kind === 'subject') notifyFollowsChanged();
         return { ok: true as const };
       } catch (err) {
@@ -144,6 +154,7 @@ export const useFollowedSubjects = () => {
         setFollowedSubjectIds(next);
         setCached(`follows:${followerSubjectId}`, Array.from(next), { ttlMs: 10_000 });
         saveFollows(userId, next);
+        void refreshInicioPersonal(userId);
         void enableConcertAlerts();
         return { ok: true as const };
       } catch {
