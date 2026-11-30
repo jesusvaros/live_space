@@ -46,7 +46,8 @@ error, nunca el mensaje), `notificationType`.
 | --- | --- | --- |
 | `app_open` | — | una vez por arranque (`useAppAnalytics`, App.tsx) |
 | `screen` | `path` (`/concierto/:id`) | cada cambio de ruta |
-| `error` | `message` ≤ 200, `where` | errores no capturados (`captureErrors`) |
+| `error` | `message` ≤ 200, `where` | errores no capturados (`captureErrors`); los timeouts y cortes de red no cuentan, van a `network_slow` |
+| `network_slow` | `query` (`agenda:history`, `discover:artist_stats`…, sin ids ni texto), `kind` (`timeout` \| `network`), `attempts`, `online`, `where` | una vez por consulta y arranque, cuando una consulta se rinde tras sus reintentos (`networkErrors.ts`, `queryClient`) |
 | `onboarding_step` | `flow` (`intro` \| `agenda`), `step` | Onboarding, AgendaSetup |
 | `onboarding_done` | `flow`, `result` (`skipped`, `signed_up`, `signed_in`, `completed`, `closed`), `step` | Onboarding, AgendaSetup |
 | `sign_in_tap` | `provider` (`email` \| `google` \| `apple`) | AuthPanel |

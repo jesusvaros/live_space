@@ -141,6 +141,9 @@ const collectArtists = (
   return [...stats.values()];
 };
 
+const isMissingFunction = (error: { code?: string | null; message?: string | null }) =>
+  error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message ?? '');
+
 // Set once get_discover_artist_stats is known to be missing, so the fallback
 // does not pay a failed round trip every time.
 let statsRpcMissing = false;
@@ -165,7 +168,13 @@ const fetchArtistStats = async (
         p_lng: location?.lng ?? null,
         p_radius_km: NEARBY_RADIUS_KM,
       });
-      if (error) return null;
+      if (error) {
+        // Only "the function does not exist" switches to the fallback for
+        // good. A slow or dropped connection throws, so the query retries
+        // instead of downloading the whole agenda on the same bad network.
+        if (isMissingFunction(error)) return null;
+        throw error;
+      }
       return (data || []) as any[];
     },
     { ttlMs: 60_000 }

@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { DiscoverArtist, DiscoverTabKey, DiscoverVenue, SuggestedArtists, SuggestedSection } from '../types';
 import { discoverService } from '../services/discover.service';
 import { StoredLocation } from '../../../shared/hooks/useStoredLocation';
 import { useQuery } from '../../../shared/hooks/useQuery';
 import { PERSIST_MAX_AGE } from '../../../lib/persistentCache';
+import { fetchQuery } from '../../../lib/queryClient';
+import { whenIdle } from '../../../lib/whenIdle';
 
 export const locationKeyOf = (location: StoredLocation | null) =>
   location ? `${location.lat.toFixed(4)}:${location.lng.toFixed(4)}` : 'no_location';
@@ -71,13 +73,28 @@ export const useDiscoverResults = ({ tab, query, location }: UseDiscoverResultsO
     initialData: EMPTY_SUGGESTED_VENUES,
   });
 
-  const loading = (() => {
-    if (tab === 'artists') return isSearching ? artistsSearchQuery.loading : artistsSuggestedQuery.loading;
-    return isSearching ? venuesSearchQuery.loading : venuesSuggestedQuery.loading;
+  // What is on screen loads first; the other tab's suggestions follow once
+  // the browser is idle, so switching to Salas paints at once.
+  const artistsReady = tab === 'artists' && !isSearching && !artistsSuggestedQuery.loading;
+  useEffect(() => {
+    if (!artistsReady) return undefined;
+    return whenIdle(() => {
+      void fetchQuery(venuesSuggested.key, venuesSuggested.fn, venuesSuggested.options).catch(() => undefined);
+    }, 4000);
+  }, [artistsReady, venuesSuggested]);
+
+  const active = (() => {
+    if (tab === 'artists') return isSearching ? artistsSearchQuery : artistsSuggestedQuery;
+    return isSearching ? venuesSearchQuery : venuesSuggestedQuery;
   })();
 
   return {
-    loading,
+    loading: active.loading,
+    /** Nothing to show: the request failed (after its retries). */
+    failed: active.error != null,
+    /** Older results stay on screen but the refresh failed. */
+    refreshFailed: active.refreshFailed,
+    retry: active.retry,
     artists: artistsSearchQuery.data || [],
     venues: venuesSearchQuery.data || [],
     suggestedArtistSections: artistsSuggestedQuery.data?.sections || [],

@@ -6,10 +6,14 @@ const supabaseAnonKey = env.VITE_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_A
 const isDev = Boolean(env.DEV);
 const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 const configuredTimeoutMs = Number(env.VITE_SUPABASE_REQUEST_TIMEOUT_MS);
+// Only a safety net for a socket that never answers. How long a screen waits
+// is decided by the request cache (15 s per attempt), which does not cancel
+// the request: aborting it here at the same time threw away answers that
+// arrived a little late on a slow phone network.
 const SUPABASE_REQUEST_TIMEOUT_MS =
   Number.isFinite(configuredTimeoutMs) && configuredTimeoutMs > 0
     ? configuredTimeoutMs
-    : 20_000;
+    : 60_000;
 
 const mergeAbortSignals = (externalSignal: AbortSignal | undefined, timeoutSignal: AbortSignal) => {
   if (!externalSignal) return timeoutSignal;

@@ -6,6 +6,7 @@ import DiscoverSearchBar from './components/DiscoverSearchBar';
 import DiscoverSegmentedControl from './components/DiscoverSegmentedControl';
 import DiscoverEmptyState from './components/DiscoverEmptyState';
 import DiscoverSkeletonList from './components/DiscoverSkeletonList';
+import DiscoverRetry from './components/DiscoverRetry';
 import ArtistRow from './components/ArtistRow';
 import VenueRow from './components/VenueRow';
 import { DiscoverArtist, DiscoverTabKey, DiscoverVenue } from './types';
@@ -39,6 +40,9 @@ const DiscoverScreen: React.FC = () => {
 
   const {
     loading,
+    failed,
+    refreshFailed,
+    retry,
     artists,
     venues,
     suggestedArtistSections,
@@ -160,9 +164,15 @@ const DiscoverScreen: React.FC = () => {
       />
 
       <div className="flex flex-col gap-[22px] pt-2">
-        {loading && <DiscoverSkeletonList rows={6} />}
+        {/* Search bar, tabs and style picker never wait for the network:
+            only this block shows a skeleton, keeps the last results on
+            screen and offers «Reintentar» when the connection fails. */}
+        {loading && <DiscoverSkeletonList rows={tab === 'artists' ? 9 : 6} variant={tab === 'artists' ? 'grid' : 'list'} />}
 
-        {!loading && tab === 'artists' && (
+        {!loading && failed && <DiscoverRetry empty onRetry={() => void retry()} />}
+        {!loading && !failed && refreshFailed && <DiscoverRetry empty={false} onRetry={() => void retry()} />}
+
+        {!loading && !failed && tab === 'artists' && (
           isSearching ? (
             artists.length === 0 ? noResults : (
               <>
@@ -192,7 +202,7 @@ const DiscoverScreen: React.FC = () => {
           )
         )}
 
-        {!loading && tab === 'venues' && (
+        {!loading && !failed && tab === 'venues' && (
           isSearching ? (
             venues.length === 0 ? noResults : (
               <>
