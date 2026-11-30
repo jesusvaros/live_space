@@ -4,6 +4,7 @@ import { UserConcertHeroState } from '../hooks/useUserConcertHero';
 import { getEventCoverSources, getPrimaryArtistName } from '../utils';
 import CoverImage from '../../../components/ui/CoverImage';
 import { EventListItem } from '../types';
+import { heroSlidesToMount } from './heroSlides';
 
 type TimelineHeroSectionProps = {
   state: UserConcertHeroState;
@@ -77,9 +78,12 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
 
   if (state.kind === 'cold_start') {
     const current = featured.length ? featured[slide % featured.length] : null;
+    // Only the slide on show, the one fading out and the next one: mounting
+    // all six fetched six card-size posters at once, ahead of the list.
+    const mounted = heroSlidesToMount(slide, slides);
     return (
       <section className={shell}>
-        {Array.from({ length: slides }, (_, index) => (
+        {Array.from({ length: slides }, (_, index) => index).filter(index => mounted.has(index)).map(index => (
           <CoverImage
             key={index}
             sources={[
@@ -89,7 +93,7 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 motion-reduce:transition-none ${
               index === slide % slides ? 'opacity-100' : 'opacity-0'
             }`}
-            eager={index === 0}
+            eager={index === slide % slides}
             fallback={null}
           />
         ))}

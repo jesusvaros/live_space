@@ -16,9 +16,6 @@ const EVENT_CARD_SELECT = `
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name,genres,image_url)
-  ),
-  media_assets!media_assets_event_id_fkey (
-    kind,status,secure_url,thumbnail_url,created_at
   )
 `;
 
@@ -55,16 +52,11 @@ export const byBilling = (
   || (left.billing_order ?? 99) - (right.billing_order ?? 99);
 
 export const mapEventCard = (row: any): EventListItem => {
-  const publishedImages = (row.media_assets || [])
-    .filter((asset: any) => asset.kind === 'image' && asset.status === 'published')
-    .sort((left: any, right: any) => String(right.created_at).localeCompare(String(left.created_at)));
-  // Fan photos first; the poster (our R2 copy, else the source's https URL)
-  // only fills the empty state. Lists ask for poster_sources.thumb instead.
+  // The cover is always the concert's own poster, never a fan photo: our R2
+  // card size, else the source's https original. Lists ask for
+  // poster_sources.thumb instead.
   const posterSources = posterSourcesFromRow(row);
-  const coverImageUrl =
-    uniqueImageUrls([publishedImages[0]?.thumbnail_url, publishedImages[0]?.secure_url])[0]
-    ?? posterChain(posterSources, 'card')[0]
-    ?? null;
+  const coverImageUrl = posterChain(posterSources, 'card')[0] ?? null;
 
   return {
     ...mapEvent({ ...row, cover_image_url: coverImageUrl }),
@@ -164,16 +156,15 @@ export const fetchEventCards = async (options: EventCardQuery): Promise<EventLis
 };
 
 // A past concert as a row of «Conciertos pasados»: date, venue, lineup and
-// the cover (the newest fan photo, else the poster). Half the bytes of a full
-// card; the concert page reads the rest when it opens.
+// the poster. Half the bytes of a full card; the concert page reads the rest
+// when it opens.
 const PAST_CARD_SELECT = `
   id,name,starts_at,city,address,status,image_url,poster_thumb_url,poster_url,
   venue_place:venue_places!events_venue_place_id_fkey (id,name,city),
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name,image_url)
-  ),
-  media_assets!media_assets_event_id_fkey (kind,status,secure_url,thumbnail_url,created_at)
+  )
 `;
 
 /**
@@ -193,11 +184,7 @@ export const fetchPastEventCards = async (options: {
     .from('events')
     .select(options.artistId ? `${PAST_CARD_SELECT}, artist_filter:event_artists!inner(artist_id)` : PAST_CARD_SELECT)
     .eq('status', 'published')
-    .lt('starts_at', options.beforeIso)
-    .eq('media_assets.kind', 'image')
-    .eq('media_assets.status', 'published')
-    .order('created_at', { referencedTable: 'media_assets', ascending: false })
-    .limit(1, { referencedTable: 'media_assets' });
+    .lt('starts_at', options.beforeIso);
   if (options.venueId) query = query.eq('venue_place_id', options.venueId);
   if (options.artistId) query = query.eq('artist_filter.artist_id', options.artistId);
   const { data, error } = await query
@@ -242,16 +229,15 @@ export const fetchEventCardById = async (eventId: string) => {
 
 // The upload screen's concert picker: what a row shows (artist, venue, date),
 // what detection needs (starts_at, ends_at, the venue's coordinates to compare
-// with where the media was taken, on the device) and the poster of
-// the chosen one (the scraped image or the newest fan photo, not all of them).
+// with where the media was taken, on the device) and its poster (R2 thumbnail
+// and card size, the original until it is mirrored).
 const UPLOAD_CANDIDATE_SELECT = `
-  id,name,starts_at,ends_at,timezone,city,image_url,latitude,longitude,
+  id,name,starts_at,ends_at,timezone,city,image_url,poster_thumb_url,poster_url,latitude,longitude,
   venue_place:venue_places!events_venue_place_id_fkey (id,name,city,latitude,longitude),
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name)
-  ),
-  media_assets!media_assets_event_id_fkey (kind,status,secure_url,thumbnail_url,created_at)
+  )
 `;
 
 /**
@@ -268,10 +254,6 @@ export const fetchUploadCandidates = async (options: { startIso: string; endIso:
       .eq('status', 'published')
       .gte('starts_at', options.startIso)
       .lte('starts_at', options.endIso)
-      .eq('media_assets.kind', 'image')
-      .eq('media_assets.status', 'published')
-      .order('created_at', { referencedTable: 'media_assets', ascending: false })
-      .limit(1, { referencedTable: 'media_assets' })
       .order('starts_at', { ascending: true })
       .order('id', { ascending: true })
       .range(from, from + MAX_ROWS - 1);
@@ -393,8 +375,7 @@ const MAP_EVENT_SELECT = `
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name)
-  ),
-  media_assets!media_assets_event_id_fkey (kind,status,secure_url,thumbnail_url,created_at)
+  )
 `;
 
 export type MapEvent = {
@@ -412,13 +393,6 @@ export type MapEvent = {
 };
 
 type MapVenue = { id: string; name: string; latitude: number; longitude: number };
-
-const latestImageUrl = (assets: any[] | null | undefined): string | null => {
-  const image = (assets || [])
-    .filter((asset: any) => asset?.kind === 'image' && asset?.status === 'published')
-    .sort((left: any, right: any) => String(right.created_at).localeCompare(String(left.created_at)))[0];
-  return image?.thumbnail_url ?? image?.secure_url ?? null;
-};
 
 export const mapMapEvent = (
   row: any,
@@ -438,12 +412,11 @@ export const mapMapEvent = (
     name: String(row.name ?? ''),
     starts_at: String(row.starts_at ?? ''),
     city: String(row.city ?? ''),
-    // Fan photos first, then the venue's poster: our R2 copies (small, then
-    // card size) and, until it is mirrored, the original if it is https.
-    cover_image_url: latestImageUrl(row.media_assets) ?? httpsOnly(row.image_url),
+    // Always the concert's poster, never a fan photo: our R2 copies (small,
+    // then card size) and, until it is mirrored, the original if it is https.
+    cover_image_url: httpsOnly(row.poster_url) ?? httpsOnly(row.image_url),
     // The heavy original only while there is no R2 copy yet.
     cover_sources: uniqueImageUrls([
-      latestImageUrl(row.media_assets),
       row.poster_thumb_url,
       row.poster_url,
       row.poster_thumb_url || row.poster_url ? null : httpsOnly(row.image_url),

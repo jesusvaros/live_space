@@ -77,3 +77,29 @@ export const eventCoverSources = (
   const cover = safeImageUrl(event.cover_image_url);
   return uniqueImageUrls([...posterUrls, cover, ...extra]);
 };
+
+/** One of our R2 poster renditions (posters/v1/<hash>/w320.webp or w800.webp). */
+export const isPosterRendition = (url: string): boolean => /\/posters\/v\d+\/[^/]+\/w\d+\.webp$/i.test(url);
+
+const hostOf = (url: string): string | null => {
+  const match = /^https:\/\/([^/]+)/i.exec(url);
+  return match ? match[1].toLowerCase() : null;
+};
+
+/**
+ * Where a cover goes when its current URL hangs (no load, no error) for too
+ * long, or null to keep waiting. Our R2 renditions are small and always
+ * answer: a slow one is waiting its turn, and dropping it for the heavy
+ * original would only make things worse. A third-party server that hangs
+ * (the venue's site) gives way to the next URL on another host; the same
+ * host would hang just the same.
+ */
+export const stalledCoverNext = (urls: ReadonlyArray<string>, index: number): number | null => {
+  const current = urls[index];
+  if (!current || isPosterRendition(current)) return null;
+  const host = hostOf(current);
+  for (let next = index + 1; next < urls.length; next += 1) {
+    if (hostOf(urls[next]) !== host) return next;
+  }
+  return null;
+};

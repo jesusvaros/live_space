@@ -263,11 +263,29 @@ tiene reglas de caché, añadir `/posters/*` como `/v/*`.
 
 **App** (`src/lib/eventCover.ts`, `src/components/ui/CoverImage.tsx`): listas y
 mapa piden miniatura → grande → original; la ficha pide grande → original →
-miniatura; si hay foto del público va delante, y al final la foto del cabeza de
-cartel y el cartel generado (`GeneratedPoster`). Cada `<img>` de portada lleva
-`loading="lazy"` (salvo el héroe), `decoding="async"` y salta a la siguiente URL
-en `onError`. Nunca se pide una URL `http://`. El mapa no usa el original (pesa
+miniatura; al final, la foto del cabeza de cartel y el cartel generado
+(`GeneratedPoster`). Una foto del público nunca hace de portada, ni en las
+tarjetas ni en el mapa (las consultas de tarjeta ya no traen `media_assets`).
+Cada `<img>` de portada lleva `loading="lazy"` (salvo el héroe, que va con
+`fetchpriority="high"`), `decoding="async"`, el color de superficie de fondo
+mientras carga y salta a la siguiente URL en `onError`. Si un original de una
+web ajena se queda colgado 8 s en pantalla, pasa a la siguiente URL de otro
+host; una copia de R2 nunca se abandona por el original, que pesa mucho más.
+El héroe rotativo de Inicio monta solo la diapositiva actual, la anterior y la
+siguiente. Nunca se pide una URL `http://`. El mapa no usa el original (pesa
 demasiado para cientos de chinchetas).
+
+**Pendiente: dominio propio para R2.** Medido el 30/11/2026: el 95 % de los
+conciertos próximos tiene copia (1.247 de 1.312); los 41 que dependen del
+original son casi todos URLs muertas (404, `poster_mirrors` las abandona) y 24
+no tienen cartel. Las copias salen de `pub-….r2.dev`, que sirve solo HTTP/1.1,
+sin caché de Cloudflare (cada petición va al bucket, ~200–450 ms) y con límite
+de peticiones. Con HTTP/1.1 la WebView abre como mucho 6 conexiones por host,
+así que una pantalla con 20–30 carteles (más las fotos del público, en el mismo
+host) los carga en cola. Conectar un subdominio propio al bucket (Custom
+Domains, ver `docs/runbooks.md`) da HTTP/2 y HTTP/3 y caché en el borde sin
+coste en R2; hace falta un dominio, y después cambiar `R2_PUBLIC_BASE_URL` y
+reescribir las URLs guardadas.
 
 ## Catálogo
 
