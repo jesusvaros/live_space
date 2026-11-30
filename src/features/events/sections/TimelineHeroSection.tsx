@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { UserConcertHeroState } from '../hooks/useUserConcertHero';
 import { getEventCoverSources, getPrimaryArtistName } from '../utils';
 import CoverImage from '../../../components/ui/CoverImage';
+import { posterSrcSet } from '../../../lib/eventCover';
 import { EventListItem } from '../types';
 import { heroSlidesToMount } from './heroSlides';
 
@@ -90,6 +91,8 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
               ...(featured[index] ? getEventCoverSources(featured[index], 'card') : []),
               FALLBACK_PHOTOS[index % FALLBACK_PHOTOS.length],
             ]}
+            srcSet={posterSrcSet(featured[index]?.poster_sources)}
+            sizes="100vw"
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 motion-reduce:transition-none ${
               index === slide % slides ? 'opacity-100' : 'opacity-0'
             }`}
@@ -115,13 +118,14 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
   }
 
   const imageSources = [...getEventCoverSources(state.event, 'card'), FALLBACK_PHOTOS[0]];
+  const imageSrcSet = posterSrcSet(state.event.poster_sources);
   const artist = getPrimaryArtistName(state.event);
   const venue = getVenueName(state.event);
 
   if (state.kind === 'upcoming') {
     return (
       <section className={shell}>
-        <CoverImage sources={imageSources} eager className="absolute inset-0 h-full w-full object-cover" fallback={null} />
+        <CoverImage sources={imageSources} srcSet={imageSrcSet} sizes="100vw" eager className="absolute inset-0 h-full w-full object-cover" fallback={null} />
         {shade}
         <button type="button" className={`${body} text-left`} onClick={() => navigate(`/event/${state.event.id}`)}>
           <Chip>Vas · {dayLabel(state.event.starts_at)} · {venue}</Chip>
@@ -134,7 +138,7 @@ const TimelineHeroSection: React.FC<TimelineHeroSectionProps> = ({ state, featur
   // just_attended
   return (
     <section className={shell}>
-      <CoverImage sources={imageSources} eager className="absolute inset-0 h-full w-full object-cover" fallback={null} />
+      <CoverImage sources={imageSources} srcSet={imageSrcSet} sizes="100vw" eager className="absolute inset-0 h-full w-full object-cover" fallback={null} />
       {shade}
       {onDismissPendingMoments ? (
         <button

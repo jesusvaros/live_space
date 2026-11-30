@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Artist, Event, Profile, VenuePlace } from '../../../lib/types';
 import GeneratedPoster from '../../../components/ui/GeneratedPoster';
 import CoverImage from '../../../components/ui/CoverImage';
-import { eventCoverSources } from '../../../lib/eventCover';
+import { eventCoverSources, posterSrcSet } from '../../../lib/eventCover';
 
 type EventPosterTileArtist = Pick<Artist, 'id' | 'name' | 'avatar_url'>;
 
@@ -21,6 +21,19 @@ type EventPosterTileProps = {
   subtitle?: string;
   kicker?: string;
   badge?: string;
+  /** Rendered width for the poster srcset; by default read from className. */
+  sizes?: string;
+};
+
+// The tile's rendered width, for the browser to pick a poster rendition:
+// a fixed w-[NNNpx] as is, a full-width tile is a two (three from sm) column
+// grid cell, and the default is the 168 px carousel tile.
+const tileSizes = (className?: string): string => {
+  if (!className) return '168px';
+  const fixed = /(?:^|\s)w-\[(\d+)px\]/.exec(className);
+  if (fixed) return `${fixed[1]}px`;
+  if (/(?:^|\s)w-full(?:\s|$)/.test(className)) return '(min-width: 640px) 33vw, 50vw';
+  return '168px';
 };
 
 const formatEventDate = (iso: string) =>
@@ -50,6 +63,7 @@ const EventPosterTile: React.FC<EventPosterTileProps> = ({
   subtitle,
   kicker,
   badge,
+  sizes,
 }) => {
   const coverSources = eventCoverSources(event, 'thumb', [
     event.event_artists?.find(item => item.artist?.avatar_url)?.artist?.avatar_url,
@@ -79,6 +93,10 @@ const EventPosterTile: React.FC<EventPosterTileProps> = ({
       <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-app-surface">
         <CoverImage
           sources={coverSources}
+          srcSet={posterSrcSet(event.poster_sources)}
+          sizes={sizes ?? tileSizes(className)}
+          width={320}
+          height={400}
           className="absolute inset-0 h-full w-full object-cover"
           fallback={<GeneratedPoster title={resolvedTitle} />}
         />

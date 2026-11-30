@@ -2,11 +2,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import CoverImage from './CoverImage';
+import { resetLoadedCovers } from '../../lib/eventCover';
 
 const fallback = <span data-testid="generated">poster</span>;
 
 afterEach(() => {
   cleanup();
+  resetLoadedCovers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -112,5 +114,55 @@ describe('CoverImage', () => {
       vi.advanceTimersByTime(30000);
     });
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://venue.es/a.jpg');
+  });
+
+  it('offers both R2 renditions as a srcset and drops it once the chain moves on', () => {
+    const W320 = 'https://media.example.com/posters/v1/abc/w320.webp';
+    const W800 = 'https://media.example.com/posters/v1/abc/w800.webp';
+    const srcSet = `${W320} 320w, ${W800} 800w`;
+    const { container } = render(
+      <CoverImage sources={[W320, W800, 'https://venue.es/a.jpg']} srcSet={srcSet} sizes="168px" fallback={fallback} />,
+    );
+    const current = () => container.querySelector('img')!;
+    expect(current()).toHaveAttribute('srcset', srcSet);
+    expect(current()).toHaveAttribute('sizes', '168px');
+
+    fireEvent.error(current());
+    expect(current()).toHaveAttribute('src', W800);
+    expect(current()).not.toHaveAttribute('srcset');
+    expect(current()).not.toHaveAttribute('sizes');
+  });
+
+  it('ignores a srcset that does not describe the first URL', () => {
+    const { container } = render(
+      <CoverImage
+        sources={['https://venue.es/a.jpg']}
+        srcSet="https://media.example.com/w320.webp 320w, https://media.example.com/w800.webp 800w"
+        sizes="100vw"
+        fallback={fallback}
+      />,
+    );
+    expect(container.querySelector('img')).not.toHaveAttribute('srcset');
+  });
+
+  it('reserves the box with the given intrinsic size', () => {
+    const { container } = render(<CoverImage sources={['https://a.com/1.jpg']} width={320} height={400} fallback={fallback} />);
+    expect(container.querySelector('img')).toHaveAttribute('width', '320');
+    expect(container.querySelector('img')).toHaveAttribute('height', '400');
+  });
+
+  it('renders a cover that already loaded this session eagerly, without the placeholder', () => {
+    const first = render(<CoverImage sources={['https://a.com/seen.jpg']} fallback={fallback} className="cover" />);
+    const image = first.container.querySelector('img')!;
+    expect(image).toHaveAttribute('loading', 'lazy');
+    fireEvent.load(image);
+    first.unmount();
+
+    const again = render(<CoverImage sources={['https://a.com/seen.jpg']} fallback={fallback} className="cover" />);
+    const remounted = again.container.querySelector('img')!;
+    expect(remounted).toHaveAttribute('loading', 'eager');
+    expect(remounted).toHaveAttribute('decoding', 'sync');
+    expect(remounted).not.toHaveClass('bg-app-surface');
+    expect(remounted).toHaveClass('cover');
   });
 });

@@ -60,6 +60,19 @@ export const posterChain = (poster: PosterSources | null | undefined, size: Cove
 };
 
 /**
+ * The two R2 renditions as an img srcset ("<w320> 320w, <w800> 800w"), so the
+ * browser picks by rendered width and pixel density; null unless both exist.
+ * A URL with whitespace or a comma would break the srcset syntax: skipped.
+ */
+export const posterSrcSet = (poster: PosterSources | null | undefined): string | null => {
+  const thumb = safeImageUrl(poster?.thumb);
+  const card = safeImageUrl(poster?.card);
+  if (!thumb || !card || thumb === card) return null;
+  if (/[\s,]/.test(thumb) || /[\s,]/.test(card)) return null;
+  return `${thumb} 320w, ${card} 800w`;
+};
+
+/**
  * The full chain for an event card: the poster renditions, then the original
  * poster, then any extra candidates such as the headliner's photo. Fan
  * photos never stand in for the poster. The caller renders the generated poster when
@@ -103,3 +116,15 @@ export const stalledCoverNext = (urls: ReadonlyArray<string>, index: number): nu
   }
   return null;
 };
+
+// Cover URLs that already loaded in this session (see <CoverImage>).
+const loadedCoverUrls = new Set<string>();
+
+export const markCoverLoaded = (url: string): void => {
+  loadedCoverUrls.add(url);
+};
+
+export const isCoverLoaded = (url: string): boolean => loadedCoverUrls.has(url);
+
+/** Tests only: forget what loaded. */
+export const resetLoadedCovers = (): void => loadedCoverUrls.clear();
