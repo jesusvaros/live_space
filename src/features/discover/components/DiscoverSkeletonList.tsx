@@ -1,4 +1,5 @@
 import React from 'react';
+import { Skeleton, SkeletonRegion } from '../../../components/ui/Skeleton';
 
 type DiscoverSkeletonListProps = {
   rows?: number;
@@ -10,28 +11,31 @@ type DiscoverSkeletonListProps = {
 const DiscoverSkeletonList: React.FC<DiscoverSkeletonListProps> = ({ rows = 6, variant = 'list' }) => {
   if (variant === 'grid') {
     return (
-      <div aria-hidden="true" className="flex flex-col gap-3">
-        <div className="h-6 w-40 animate-pulse rounded-md bg-white/[0.06]" />
+      <SkeletonRegion label="Cargando artistas" className="flex flex-col gap-3">
+        <Skeleton className="h-6 w-40" />
         <div className="grid grid-cols-3 gap-x-1.5 gap-y-2.5">
           {Array.from({ length: rows }).map((_, idx) => (
             <div key={idx} className="flex flex-col gap-1.5">
-              <div className="aspect-square animate-pulse rounded-xl bg-white/[0.05]" />
-              <div className="h-3 w-3/4 animate-pulse rounded bg-white/[0.05]" />
+              <Skeleton className="aspect-square" />
+              <Skeleton className="h-3 w-3/4" />
             </div>
           ))}
         </div>
-      </div>
+      </SkeletonRegion>
     );
   }
   return (
-    <div aria-hidden="true" className="space-y-3">
+    <SkeletonRegion label="Cargando salas" className="space-y-3">
       {Array.from({ length: rows }).map((_, idx) => (
-        <div
-          key={idx}
-          className="h-[72px] animate-pulse rounded-2xl border border-white/10 bg-white/[0.03]"
-        />
+        <div key={idx} className="flex h-[72px] items-center gap-3 border border-app-line p-2.5">
+          <Skeleton className="h-[50px] w-[50px] shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-3 w-2/5" />
+          </div>
+        </div>
       ))}
-    </div>
+    </SkeletonRegion>
   );
 };
 

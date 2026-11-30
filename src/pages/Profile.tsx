@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Spinner } from '../components/ui/AppPrimitives';
+import ProfileTabSkeleton from '../features/profile/ProfileTabSkeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -326,13 +326,7 @@ const Profile: React.FC = () => {
   }, []);
 
   const renderTabContent = () => {
-    if (loading) {
-      return (
-        <div className="flex items-center justify-center py-12">
-          <Spinner />
-        </div>
-      );
-    }
+    if (loading) return <ProfileTabSkeleton variant={selectedTab === 'concerts' ? 'concerts' : 'moments'} />;
 
     if (error) {
       return <p className="px-4 text-sm text-rose-400">{error}</p>;

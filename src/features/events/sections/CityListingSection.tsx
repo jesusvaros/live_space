@@ -9,6 +9,8 @@ import HomeSectionHeader from './HomeSectionHeader';
 import { IconCalendar, IconUser } from '../../../components/icons';
 import { goingLabel, useGoingCounts } from '../goingCounts';
 import { CityButton } from '../../agenda/CityPicker';
+import { Skeleton, SkeletonRegion } from '../../../components/ui/Skeleton';
+import { ConcertRowSkeleton, PosterTileSkeleton } from './HomeSectionSkeleton';
 
 const eventCity = (event: EventListItem) => (event.city || event.venue_place?.city || '').trim();
 
@@ -118,11 +120,11 @@ const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, o
       </div>
 
       {loading && selectedEvents.length === 0 ? (
-        <div className="space-y-2">
+        <SkeletonRegion label="Cargando cartelera" className="space-y-2">
           {[0, 1, 2].map(index => (
-            <div key={index} className="h-[88px] animate-pulse rounded-2xl bg-app-surface" />
+            <ConcertRowSkeleton key={index} height={90} />
           ))}
-        </div>
+        </SkeletonRegion>
       ) : error ? (
         <p className="text-sm text-rose-400">{error}</p>
       ) : selectedEvents.length === 0 ? (
@@ -177,6 +179,18 @@ const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, o
           })}
         </ul>
       )}
+
+      {loading && later.length === 0 && !error ? (
+        // «Más adelante» comes with the same data: keep its place too.
+        <div aria-hidden="true" className="space-y-3 pt-2">
+          <Skeleton className="h-6 w-48" />
+          <div className="-mx-4 flex gap-3 overflow-hidden px-4 pb-1">
+            {[0, 1, 2].map(index => (
+              <PosterTileSkeleton key={index} className="w-[168px] shrink-0" />
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {later.length > 0 && (
         <div className="space-y-3 pt-2">

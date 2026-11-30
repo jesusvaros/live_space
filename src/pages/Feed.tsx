@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom';
 import { readStoredCity } from '../features/agenda/agendaPrefs';
 import { Spinner } from '../components/ui/AppPrimitives';
+import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { PostWithRelations, VenuePlace } from '../lib/types';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppResume } from '../shared/hooks/useAppResume';
@@ -565,9 +566,10 @@ const Feed: React.FC = () => {
       ) : null}
 
       {loading ? (
-        <div className="flex h-full items-center justify-center text-white">
-          <Spinner />
-        </div>
+        // The full-screen moment that is coming, not a spinner on black.
+        <SkeletonRegion label="Cargando momentos" className="h-full">
+          <Skeleton className="h-full w-full" />
+        </SkeletonRegion>
       ) : posts.length === 0 ? (
         <div className="relative h-full overflow-hidden">
           <img src="/fotos/manos-luz-azul.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />

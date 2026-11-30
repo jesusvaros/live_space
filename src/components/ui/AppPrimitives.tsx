@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Skeleton, SkeletonRegion } from './Skeleton';
 
 const joinClasses = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(' ');
@@ -65,23 +66,25 @@ export const Spinner: React.FC<SpinnerProps> = ({ className, label = 'Cargando',
   />
 );
 
-/** Shape of a detail screen (hero, title, a few rows) while its data arrives, instead of a spinner. */
-export const DetailSkeleton: React.FC = () => (
-  <div className="animate-pulse motion-reduce:animate-none" role="status" aria-label="Cargando">
-    <div className="h-[340px] w-full bg-white/[0.06]" />
+/**
+ * Shape of a detail screen (hero, title, buttons, a few rows) while its data
+ * arrives, instead of a spinner. `heroHeight` matches the page's own hero
+ * (concert 380, artist 360, venue 300) so nothing moves when it lands.
+ */
+export const DetailSkeleton: React.FC<{ heroHeight?: number }> = ({ heroHeight = 340 }) => (
+  <SkeletonRegion>
+    <Skeleton className="w-full" style={{ height: heroHeight }} />
     <div className="flex flex-col gap-3 p-4">
-      <div className="h-3 w-32 rounded-full bg-white/[0.08]" />
-      <div className="h-9 w-3/4 rounded-lg bg-white/[0.08]" />
-      <div className="mt-3 flex gap-3">
-        <div className="h-11 w-28 rounded-full bg-white/[0.08]" />
-        <div className="h-11 w-11 rounded-full bg-white/[0.06]" />
-        <div className="h-11 w-11 rounded-full bg-white/[0.06]" />
+      <div className="flex gap-2">
+        <Skeleton className="h-[46px] w-28" />
+        <Skeleton className="h-[46px] w-32" />
       </div>
+      <Skeleton className="mt-3 h-6 w-48" />
       {[0, 1, 2].map(row => (
-        <div key={row} className="mt-2 h-[76px] rounded-2xl bg-white/[0.05]" />
+        <Skeleton key={row} className="h-[76px] w-full" />
       ))}
     </div>
-  </div>
+  </SkeletonRegion>
 );
 
 type ModalProps = {

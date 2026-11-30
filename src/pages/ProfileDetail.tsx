@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Spinner } from '../components/ui/AppPrimitives';
+import { Skeleton } from '../components/ui/Skeleton';
+import ProfileTabSkeleton from '../features/profile/ProfileTabSkeleton';
 import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
@@ -132,8 +133,16 @@ const ProfileDetail: React.FC = () => {
     <AppShell contentRef={contentRef}>
       <PullToRefreshIndicator {...pull} />
       {loading && (
-        <div className="flex items-center justify-center py-12">
-          <Spinner />
+        // A person's page: round face, name, @usuario, then their moments.
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center gap-4 px-4 pt-4">
+            <Skeleton className="h-[72px] w-[72px] shrink-0 rounded-full" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-3.5 w-24" />
+            </div>
+          </div>
+          <ProfileTabSkeleton variant="moments" />
         </div>
       )}
 

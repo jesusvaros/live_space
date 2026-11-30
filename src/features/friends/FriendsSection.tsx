@@ -10,6 +10,7 @@ import HomeSectionHeader from '../events/sections/HomeSectionHeader';
 import type { EventListItem } from '../events/types';
 import { getEventCoverImage } from '../events/utils';
 import FriendAvatars from './FriendAvatars';
+import HomeSectionSkeleton from '../events/sections/HomeSectionSkeleton';
 
 export type FriendPlan = { event: EventListItem; friends: FriendGoing[] };
 export type FollowedPerson = Pick<Person, 'id' | 'name' | 'avatarUrl'>;
@@ -126,7 +127,7 @@ export const FriendsSectionView: React.FC<{
 
 // Inicio: the people you follow and the upcoming concerts they said they are
 // going to (only if they share their plans). Only for signed-in people.
-const FriendsSection: React.FC<{ userId: string | null }> = ({ userId }) => {
+const FriendsSection: React.FC<{ userId: string | null; loading?: boolean }> = ({ userId, loading = false }) => {
   const navigate = useNavigate();
   const fromIso = useMemo(() => new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), []);
 
@@ -156,6 +157,8 @@ const FriendsSection: React.FC<{ userId: string | null }> = ({ userId }) => {
     return () => window.removeEventListener(FOLLOWS_CHANGED, reload);
   }, [userId]);
 
+  // Not «Busca a tus amigos» before knowing whom they follow.
+  if (loading && !data) return <HomeSectionSkeleton variant="posters" label="Cargando gente que sigues" />;
   if (!userId) return null;
   return (
     <FriendsSectionView

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSkeleton, Modal } from '../components/ui/AppPrimitives';
+import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, EventSetlistEntry, Artist } from '../lib/types';
@@ -597,7 +598,7 @@ const EventDetail: React.FC = () => {
         onSelect={() => void loadNewPosts()}
         className="fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+64px)] z-[1450]"
       />
-      {loading && <DetailSkeleton />}
+      {loading && <DetailSkeleton heroHeight={380} />}
 
       {!loading && error && <div className="p-4"><p className="text-sm text-rose-400">{error}</p></div>}
 
@@ -684,7 +685,9 @@ const EventDetail: React.FC = () => {
                 // Nothing to play yet: the setlist and the rest below the poster.
                 <div className="relative z-10 bg-app-bg">
                   {momentsLoading ? (
-                    <div className="mx-4 mt-5 h-[120px] animate-pulse rounded-2xl bg-app-surface motion-reduce:animate-none" aria-label="Cargando momentos" />
+                    <SkeletonRegion label="Cargando momentos" className="mx-4 mt-5">
+                      <Skeleton className="h-[120px] w-full" />
+                    </SkeletonRegion>
                   ) : videoMoments.length === 0 ? (
                     // No clips yet: no empty stage, just a small way in
                     // (only when the bottom bar is not already offering it).

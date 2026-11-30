@@ -351,7 +351,7 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
           ) : null
         }
       />
-      {loading && <DetailSkeleton />}
+      {loading && <DetailSkeleton heroHeight={360} />}
 
       {!loading && error && <div className="p-4"><p className="text-sm text-rose-400">{error}</p></div>}
 

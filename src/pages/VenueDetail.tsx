@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSkeleton } from '../components/ui/AppPrimitives';
+import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
@@ -339,7 +340,7 @@ const VenueDetail: React.FC = () => {
           ) : null
         }
       />
-      {loading && <DetailSkeleton />}
+      {loading && <DetailSkeleton heroHeight={300} />}
 
       {!loading && error && <div className="p-4"><p className="text-sm text-rose-400">{error}</p></div>}
 
@@ -416,11 +417,15 @@ const VenueDetail: React.FC = () => {
           <section className="px-4 pt-5">
             <h2 className="mb-2.5 font-display text-xl font-bold text-app-ink">Próximos conciertos</h2>
             {events.length === 0 && eventsLoading ? (
-              <div className="-mr-4 flex gap-3 overflow-hidden pr-4" aria-hidden>
+              <SkeletonRegion label="Cargando conciertos" className="-mr-4 flex gap-3 overflow-hidden pr-4">
                 {[0, 1, 2].map(index => (
-                  <span key={index} className="h-[175px] w-[140px] shrink-0 animate-pulse rounded-xl bg-app-surface" />
+                  <div key={index} className="w-[140px] shrink-0">
+                    <Skeleton className="h-[175px] w-[140px]" />
+                    <Skeleton className="mt-2 h-3 w-16" />
+                    <Skeleton className="mt-1.5 h-4 w-24" />
+                  </div>
                 ))}
-              </div>
+              </SkeletonRegion>
             ) : events.length === 0 ? (
               <p className="text-sm text-white/55">No hay conciertos anunciados ahora mismo.</p>
             ) : (
