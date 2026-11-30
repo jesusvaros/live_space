@@ -1,6 +1,80 @@
 import { supabase } from '../api';
 import { PostWithSetlist, EventSetlistEntry } from '../lib/types';
 import { setlistService } from './setlist.service';
+import { eventManagementService, mapSchedule, type EventSchedule } from './eventManagement.service';
+
+/** What a concert page reads besides its card and its moments (get_event_page). */
+export type EventPage = {
+  setlist: EventSetlistEntry[];
+  schedule: EventSchedule | null;
+  canManage: boolean;
+  /** Null for an anonymous viewer. */
+  saved: boolean | null;
+  attendance: 'going' | 'attended' | null;
+  momentCount: number | null;
+};
+
+// Same shape as setlistService.getEventSetlist (rows of event_setlist_items
+// with performer and song).
+const mapSetlistRow = (row: any): EventSetlistEntry =>
+  ({
+    event_id: row.event_id,
+    ordinal: row.position,
+    performer_artist_id: row.artist_id ?? null,
+    song_id: row.song_id ?? null,
+    song_title: row.title_override ?? row.song?.title ?? null,
+    starts_offset_ms: row.performed_at_offset_seconds == null ? null : row.performed_at_offset_seconds * 1000,
+    ends_offset_ms: null,
+    created_at: row.created_at,
+    source: row.source ?? null,
+    source_url: row.source_url ?? null,
+    created_by: row.created_by ?? null,
+    ...(row.performer ? { performer: row.performer } : {}),
+    ...(row.song ? { song: row.song } : {}),
+  }) as EventSetlistEntry;
+
+const ATTENDANCE = new Set(['going', 'attended']);
+
+export const mapEventPage = (raw: unknown): EventPage => {
+  const page = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const setlist = Array.isArray(page.setlist) ? page.setlist.map(mapSetlistRow) : [];
+  setlist.sort((a, b) => a.ordinal - b.ordinal);
+  const count = Number(page.moment_count);
+  return {
+    setlist,
+    schedule: mapSchedule(page.schedule as Record<string, unknown> | null),
+    canManage: page.can_manage === true,
+    saved: typeof page.my_save === 'boolean' ? page.my_save : null,
+    attendance: typeof page.my_attendance === 'string' && ATTENDANCE.has(page.my_attendance)
+      ? (page.my_attendance as 'going' | 'attended')
+      : null,
+    momentCount: page.moment_count == null || !Number.isFinite(count) ? null : count,
+  };
+};
+
+// Before the get_event_page migration is live: the separate reads it replaces.
+const legacyEventPage = async (eventId: string, userId: string | null): Promise<EventPage> => {
+  const [setlist, schedule, canManage, engagement] = await Promise.all([
+    setlistService.getEventSetlist(eventId).catch(() => [] as EventSetlistEntry[]),
+    eventManagementService.getSchedule(eventId).catch(() => null),
+    userId ? eventManagementService.canManage(eventId).catch(() => false) : Promise.resolve(false),
+    userId
+      ? Promise.all([
+          supabase.from('event_saves').select('event_id').eq('event_id', eventId).eq('profile_id', userId).limit(1),
+          supabase.from('event_attendance').select('status').eq('event_id', eventId).eq('profile_id', userId).limit(1),
+        ]).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+  const [saves, attendance] = engagement ?? [null, null];
+  return {
+    setlist,
+    schedule,
+    canManage,
+    saved: userId ? Boolean(saves?.data && saves.data.length > 0) : null,
+    attendance: (attendance?.data?.[0]?.status as 'going' | 'attended' | undefined) ?? null,
+    momentCount: null,
+  };
+};
 
 export const eventService = {
   async getEventPosts(eventId: string): Promise<PostWithSetlist[]> {
@@ -34,6 +108,13 @@ export const eventService = {
       actor_image_url: row.profiles?.avatar_url ?? null,
       actor_type: 'user',
     })) as PostWithSetlist[];
+  },
+
+  /** Setlist, schedule, can-manage and the viewer's save / attendance in one call. */
+  async getEventPage(eventId: string, userId: string | null): Promise<EventPage> {
+    const { data, error } = await supabase.rpc('get_event_page', { p_event_id: eventId });
+    if (error) return legacyEventPage(eventId, userId);
+    return mapEventPage(data);
   },
 
   async getEventSetlist(eventId: string): Promise<EventSetlistEntry[]> {

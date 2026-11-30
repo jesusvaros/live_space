@@ -25,7 +25,7 @@ import TicketSlot from '../features/tickets/TicketSlot';
 import { ticketLink } from '../features/tickets/ticketLink';
 import FriendsGoingRow from '../features/friends/FriendsGoingRow';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
-import { eventManagementService, scheduleState, type EventSchedule } from '../services/eventManagement.service';
+import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
 import { useEventMerchStands } from '../features/merch/useEventMerchStands';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
 import EventUploadButton from '../features/events/EventUploadButton';
@@ -154,8 +154,8 @@ const EventDetail: React.FC = () => {
     void loadNewPosts();
   }, [resumeTick]);
   const pull = usePullToRefresh(contentRef, () => {
-    reloadSetlist();
     return Promise.all([
+      loadPage(false),
       loadNewPosts(),
       fetchEventCardById(id)
         .then(data => {
@@ -181,26 +181,34 @@ const EventDetail: React.FC = () => {
     document.querySelector<HTMLElement>('.event-detail-content')?.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  useEffect(() => {
-    let live = true;
-    setSchedule(null);
-    setCanManage(false);
-    eventManagementService.getSchedule(id).then(value => live && setSchedule(value)).catch(() => undefined);
-    if (user) eventManagementService.canManage(id).then(value => live && setCanManage(value)).catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [id, user]);
-
-  const reloadSetlist = () => {
+  // Setlist, cancelled / postponed state, whether this viewer manages it and
+  // their save / «Voy»: one call (get_event_page) next to the concert card.
+  // A refresh leaves the save / «Voy» alone so a tap in flight is not undone.
+  const viewerId = user?.id ?? null;
+  const loadPage = (withEngagement: boolean) => {
     const requestedId = id;
-    eventService
-      .getEventSetlist(id)
-      .then(entries => {
-        if (currentIdRef.current === requestedId) setSetlist(entries);
+    return eventService
+      .getEventPage(id, viewerId)
+      .then(page => {
+        if (currentIdRef.current !== requestedId) return;
+        setSetlist(page.setlist);
+        setSchedule(page.schedule);
+        setCanManage(page.canManage);
+        if (withEngagement) {
+          setFollowed(page.saved === true);
+          setAttendanceStatus(page.attendance);
+        }
       })
       .catch(() => undefined);
   };
+
+  useEffect(() => {
+    setSchedule(null);
+    setCanManage(false);
+    setFollowed(false);
+    setAttendanceStatus(null);
+    if (id) void loadPage(true);
+  }, [id, viewerId]);
 
   const loadEvent = async () => {
     // A concert listed on the previous screen paints at once; the fetch below
@@ -210,9 +218,6 @@ const EventDetail: React.FC = () => {
     setLoading(!cached);
     setError('');
 
-    // The setlist only needs the id: asked for alongside the concert and
-    // shown when it arrives, whichever answers first.
-    reloadSetlist();
     try {
       const data = await fetchEventCardById(id);
 
@@ -256,41 +261,6 @@ const EventDetail: React.FC = () => {
     loadEvent();
     window.setTimeout(scrollToTop, 0);
   }, [id]);
-
-  useEffect(() => {
-    const loadEngagement = async () => {
-      if (!user || !id) {
-        setFollowed(false);
-        setAttendanceStatus(null);
-        return;
-      }
-
-      try {
-        const [{ data: saveData }, { data: attendanceData }] = await Promise.all([
-          supabase
-            .from('event_saves')
-            .select('event_id')
-            .eq('event_id', id)
-            .eq('profile_id', user.id)
-            .limit(1),
-          supabase
-            .from('event_attendance')
-            .select('status')
-            .eq('event_id', id)
-            .eq('profile_id', user.id)
-            .limit(1),
-        ]);
-
-        setFollowed(Boolean(saveData && saveData.length > 0));
-        setAttendanceStatus((attendanceData?.[0]?.status as 'going' | 'attended') ?? null);
-      } catch {
-        setFollowed(false);
-        setAttendanceStatus(null);
-      }
-    };
-
-    loadEngagement();
-  }, [user, id]);
 
   const artists = useMemo(
     () => (event?.event_artists || []).map(entry => entry.artist).filter((artist): artist is Artist => Boolean(artist)),
@@ -607,7 +577,7 @@ const EventDetail: React.FC = () => {
       attendance={attendanceStatus}
       onPlayClip={playClip}
       onUpload={openUpload}
-      onSetlistApplied={reloadSetlist}
+      onSetlistApplied={() => void loadPage(false)}
     />
   ) : null;
 

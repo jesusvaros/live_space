@@ -48,6 +48,11 @@ type ArtistProfileProps = {
   embedded?: boolean;
 };
 
+// Only what the hero and the «Sobre» tab show (no external ids, mirror
+// columns or fan-photo fallbacks).
+const ARTIST_COLUMNS =
+  'artist_id,subject_id,name,artist_type,city,bio,avatar_url,avatar_credit,genres,external_links,created_at,updated_at';
+
 const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => {
   const routeId = useRouteEntityId();
   const id = artistId || routeId;
@@ -90,7 +95,7 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
         // Past concerts' cards wait for «Conciertos pasados» to scroll in.
         const today = startOfTodayIso();
         const [{ data: artistRow, error: artistError }, { data: artistEvents }, upcomingRows] = await Promise.all([
-          supabase.from('v_subject_artists').select('*').eq('artist_id', id).maybeSingle(),
+          supabase.from('v_subject_artists').select(ARTIST_COLUMNS).eq('artist_id', id).maybeSingle(),
           supabase
             .from('event_artists')
             .select('event_id,events!inner(starts_at)')
