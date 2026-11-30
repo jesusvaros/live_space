@@ -5,6 +5,10 @@ import {
   isPosterRendition,
   posterChain,
   posterSourcesFromRow,
+  posterSrcSet,
+  isCoverLoaded,
+  markCoverLoaded,
+  resetLoadedCovers,
   safeImageUrl,
   stalledCoverNext,
   uniqueImageUrls,
@@ -139,5 +143,29 @@ describe('stalled covers', () => {
     expect(stalledCoverNext(urls, 2)).toBeNull();
     expect(stalledCoverNext(['https://sala.test/cartel.jpg', '/fotos/multitud-escenario.jpg'], 0)).toBe(1);
     expect(stalledCoverNext([], 0)).toBeNull();
+  });
+});
+
+describe('posterSrcSet', () => {
+  it('lists both R2 renditions with their widths', () => {
+    expect(posterSrcSet(poster)).toBe(`${R2}/w320.webp 320w, ${R2}/w800.webp 800w`);
+  });
+
+  it('is null unless both renditions exist and are safe', () => {
+    expect(posterSrcSet(null)).toBeNull();
+    expect(posterSrcSet({ ...poster, thumb: null })).toBeNull();
+    expect(posterSrcSet({ ...poster, card: 'http://insecure.example.com/w800.webp' })).toBeNull();
+    expect(posterSrcSet({ ...poster, card: 'https://a.com/x,y.webp' })).toBeNull();
+  });
+});
+
+describe('loaded cover cache', () => {
+  it('remembers URLs that loaded until reset', () => {
+    resetLoadedCovers();
+    expect(isCoverLoaded('https://a.com/x.webp')).toBe(false);
+    markCoverLoaded('https://a.com/x.webp');
+    expect(isCoverLoaded('https://a.com/x.webp')).toBe(true);
+    resetLoadedCovers();
+    expect(isCoverLoaded('https://a.com/x.webp')).toBe(false);
   });
 });

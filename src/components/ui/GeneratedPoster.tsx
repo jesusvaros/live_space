@@ -10,6 +10,21 @@ type GeneratedPosterProps = {
   variant?: 'tile' | 'hero' | 'thumb';
 };
 
+// The grain used to be a translucent rect with mix-blend-mode: multiply, which
+// put every generated poster of a list on its own compositing layer. Multiply
+// by a uniform colour c at alpha a is the same as black at alpha a·(1 − c)
+// (per channel; the average is close enough for a 2–6 % shade), so a plain
+// black rect paints the same darkening without the blend.
+const GRAIN_OPACITY = 0.35;
+const grainShade = (grain: string): number => {
+  const match = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/.exec(grain);
+  if (!match) return 0;
+  const [r, g, b] = [match[1], match[2], match[3]].map(Number);
+  const alpha = match[4] === undefined ? 1 : Number(match[4]);
+  const light = (r + g + b) / (3 * 255);
+  return Math.round(GRAIN_OPACITY * alpha * (1 - light) * 1000) / 1000;
+};
+
 const shapes = ['circle', 'bars', 'rings', 'sun'] as const;
 
 const PosterShape: React.FC<{ kind: (typeof shapes)[number]; color: string }> = ({ kind, color }) => {
@@ -55,7 +70,8 @@ const PosterShape: React.FC<{ kind: (typeof shapes)[number]; color: string }> = 
 };
 
 // A typographic gig poster for concerts and artists without an image yet.
-const GeneratedPoster: React.FC<GeneratedPosterProps> = ({ title, venue, date, className, variant = 'tile' }) => {
+// Pure SVG and text, no requests; memoised because lists re-render it often.
+const GeneratedPosterInner: React.FC<GeneratedPosterProps> = ({ title, venue, date, className, variant = 'tile' }) => {
   const palette = pickPalette(title);
   const shape = shapes[hashString(`${title}:shape`) % shapes.length];
   const words = title.trim().split(/\s+/);
@@ -75,7 +91,7 @@ const GeneratedPoster: React.FC<GeneratedPosterProps> = ({ title, venue, date, c
     >
       <svg viewBox="0 0 100 100" preserveAspectRatio="xMaxYMin slice" className="absolute inset-0 h-full w-full">
         <PosterShape kind={shape} color={palette.accent} />
-        <rect x="0" y="0" width="100" height="100" fill={palette.grain} opacity="0.35" style={{ mixBlendMode: 'multiply' }} />
+        <rect x="0" y="0" width="100" height="100" fill="#000" opacity={grainShade(palette.grain)} />
       </svg>
       {/* The hero's page already prints the name over it in big type. */}
       {!isHero ? (
@@ -92,5 +108,7 @@ const GeneratedPoster: React.FC<GeneratedPosterProps> = ({ title, venue, date, c
     </div>
   );
 };
+
+const GeneratedPoster = React.memo(GeneratedPosterInner);
 
 export default GeneratedPoster;
