@@ -32,6 +32,16 @@ Mapa, reproductor, QR y administración se cargan de forma diferida. Las página
 no consultan Supabase directamente: usan servicios tipados para que permisos,
 errores, caché e instrumentación sean consistentes.
 
+Transporte y carga: en Android/iOS las peticiones usan el `fetch` del WebView
+(`CapacitorHttp` desactivado en `capacitor.config.ts`), así hay streaming y los
+`AbortSignal` cortan de verdad; solo las consultas oEmbed sin CORS
+(`src/features/socialImport/oembed.ts`) llaman a `CapacitorHttp` por su nombre.
+`vite.config.ts` separa `vendor-react`, `vendor-supabase` y `vendor-ui` del código
+de la app, de modo que una versión nueva solo invalida el chunk propio. Las
+fuentes van autoalojadas (paquetes `@fontsource`, subconjuntos latin y latin-ext,
+declaradas en `src/index.css`) y `index.html` abre de antemano la conexión con
+Supabase y con el bucket público de R2.
+
 ## Dominios del backend
 
 | Dominio | Responsabilidad |
