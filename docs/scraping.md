@@ -99,8 +99,8 @@ carpeta de subida del cartel, así que no cuenta como dato estructurado y sus
 conciertos esperan revisión. Sala Even se descartó porque su agenda vive en una
 tienda de entradas de Woutick mezclada con sesiones de club; Teatro Central,
 porque programa sobre todo teatro y danza en una URL que cambia cada temporada.
-Sala X, La2, Obbio, Naima, La Caja Negra y Bestiario no tienen agenda en web
-propia.
+Obbio, Naima, La Caja Negra y Bestiario no tienen agenda en web propia (Sala X
+y La2 sí; se añadieron el 30 de noviembre, ver abajo).
 
 El 25 de noviembre de 2026 se sumó El Bar Mutante (Alameda de Hércules) con
 `bar-mutante-agenda`. Su web responde 406 a clientes que no son un navegador;
@@ -115,6 +115,32 @@ hasta que anuncian las bandas. El feed `/events.ics` no sirve: devuelve
 siempre los 50 eventos más antiguos (2023-2024). La fuente entra activa con la
 migración `20261125002000_source_el_bar_mutante.sql` (la misma fila que
 `scrape:seed`); la sala la crea el pipeline en la primera pasada.
+
+El 30 de noviembre de 2026, a petición de un usuario («son de las más
+importantes»), se sumaron Sala X y Sala La2, dos salas del mismo promotor en
+la calle José Díaz (Macarena). El `robots.txt` de las dos webs y el de
+UltimaEntrada lo permiten todo.
+
+- **Sala X** (`sala-x-agenda`): su agenda filtrada a «Conciertos»
+  (`lasalax.com/agenda/?category=conciertos-es`), seis tarjetas por página con
+  ficha, cartel, «01.12.2026» y «21:00 – 24.40€»; el parser sigue
+  `/agenda/page/N/` hasta la página vacía. Las sesiones de club y el teatro
+  son otras categorías. En la sonda: 24 conciertos hasta mayo de 2027.
+- **Sala La2** (`ultimaentrada-venue`): su web solo muestra una noche
+  destacada (la última ficha nueva es de septiembre), así que la fuente es su
+  página de recinto en UltimaEntrada, su taquilla
+  (`ultimaentrada.com/recinto/sala-la2-sevilla/`). La lista no trae el año;
+  la ficha de cada noche sí («sábado, 05 diciembre 2026») y dice quién
+  organiza. Las noches que organiza la propia sala (clubs, drag, la zambomba)
+  se descartan, igual que todo lo que empieza a las 23:00 o más tarde y los
+  títulos de club, fiesta o fin de año. Del título sale el artista sin «en
+  Sala La2 Sevilla». En la sonda: 4 conciertos.
+
+La migración `20261130210000_sources_sala_x_la2.sql` inserta las dos fuentes
+activas y las dos salas con la dirección de su web y las coordenadas de su
+nodo de OpenStreetMap; el scraper las encuentra por `website_url`. UltimaEntrada
+entra en `TICKET_PLATFORM_HOSTS`, y una fuente leída desde una taquilla no
+convierte esa taquilla en «la web de la sala» para las sugerencias de usuarios.
 
 El 9 de noviembre de 2026 se preparó la escena local de siete ciudades más.
 Todas las fuentes entran con `is_active = false` y `termsReviewStatus =

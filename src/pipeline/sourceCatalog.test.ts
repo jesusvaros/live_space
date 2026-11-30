@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { seedSources } from './sourceCatalog.js';
 
 describe('pilot source catalog', () => {
-  it('contains 54 unique official venue sources', () => {
-    expect(seedSources).toHaveLength(54);
-    expect(new Set(seedSources.map((source) => source.base_url)).size).toBe(54);
+  it('contains 56 unique official venue sources', () => {
+    expect(seedSources).toHaveLength(56);
+    expect(new Set(seedSources.map((source) => source.base_url)).size).toBe(56);
     expect(new Set(seedSources.map((source) => source.city))).toEqual(new Set([
       'Madrid', 'Barcelona', 'Sevilla', 'Valencia',
       'Bilbao', 'Granada', 'Murcia', 'San Sebastián', 'Santander', 'Vigo', 'Zaragoza',
@@ -50,11 +50,13 @@ describe('pilot source catalog', () => {
       'Sala Custom',
       'Sala El Sol',
       'Sala Galileo Galilei',
+      'Sala La2',
       'Sala Malandar',
       'Sala Pandora',
       'Sala Planta Baja',
       'Sala Repvblicca',
       'Sala Vol',
+      'Sala X',
       'Sidecar',
       'Siroco',
       'Soda Acústic',

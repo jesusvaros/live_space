@@ -30,7 +30,7 @@ import type { RawScrapedEvent, ScrapeSource } from '../types/scrape.js';
 import { Logger } from '../utils/logger.js';
 import { runWithConcurrency } from '../utils/promisePool.js';
 import { extractAgendaFromHtml, extractEventFromHtml, type ExtractedEvent, type ExtractionResult } from './eventLinkExtract.js';
-import { candidateFromUrl, classifyPage, classifyUrl, type LinkCandidate } from './linkClassify.js';
+import { candidateFromUrl, classifyPage, classifyUrl, TICKET_PLATFORM_HOSTS, type LinkCandidate } from './linkClassify.js';
 import { processPendingStaging } from './processStaging.js';
 import { safeFetchHtml, type SafeFetchResult } from './safeFetch.js';
 import { buildStagingRow } from './scrapeSources.js';
@@ -101,7 +101,12 @@ export const buildKnownHosts = (sources: ScrapeSource[]): Map<string, KnownHost>
   for (const source of sources) {
     if (isUserSuggestionSource(source) || source.metadata?.hijackedDomain) continue;
     const official = typeof source.metadata?.officialWebsite === 'string' ? source.metadata.officialWebsite : null;
-    for (const host of new Set([hostOf(source.base_url), hostOf(official)].filter(Boolean))) {
+    // A source read from its ticket seller's venue page (Sala La2 on
+    // UltimaEntrada) does not make the whole seller "the venue's site".
+    const hosts = [hostOf(source.base_url), hostOf(official)].filter(
+      (host) => host && !TICKET_PLATFORM_HOSTS.includes(host),
+    );
+    for (const host of new Set(hosts)) {
       const trusted = source.is_active || source.metadata?.structuredDataVerified === true;
       const current = known.get(host);
       known.set(host, { trusted: Boolean(current?.trusted || trusted), venue: null });

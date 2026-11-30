@@ -45,6 +45,8 @@ import { garajeBeatAgendaParser } from './parsers/garajeBeatAgendaParser.js';
 import { dabadabaAgendaParser } from './parsers/dabadabaAgendaParser.js';
 import { escenarioSantanderAgendaParser } from './parsers/escenarioSantanderAgendaParser.js';
 import { barMutanteAgendaParser } from './parsers/barMutanteAgendaParser.js';
+import { salaXAgendaParser } from './parsers/salaXAgendaParser.js';
+import { ultimaEntradaVenueParser } from './parsers/ultimaentradaVenueParser.js';
 
 const parserRegistry: Record<ParserKey, VenueParser> = {
   'apolo-agenda': apoloAgendaParser,
@@ -93,6 +95,8 @@ const parserRegistry: Record<ParserKey, VenueParser> = {
   'dabadaba-agenda': dabadabaAgendaParser,
   'escenario-santander-agenda': escenarioSantanderAgendaParser,
   'bar-mutante-agenda': barMutanteAgendaParser,
+  'sala-x-agenda': salaXAgendaParser,
+  'ultimaentrada-venue': ultimaEntradaVenueParser,
 };
 
 export const getParser = (key: ParserKey): VenueParser => {

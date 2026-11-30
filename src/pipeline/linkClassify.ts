@@ -76,6 +76,7 @@ export const TICKET_PLATFORM_HOSTS = [
   'bclever.tv',
   'tickettailor.com',
   'songkick.com',
+  'ultimaentrada.com',
   'bandsintown.com',
 ];
 

@@ -261,6 +261,25 @@ export const seedSources: SeedSource[] = [
     reviewedAt: '2026-11-25T00:00:00.000Z',
     structuredDataVerified: true,
   }),
+  // Sala X and Sala La2 (Calle José Díaz, Macarena), two rooms of the same
+  // promoter, added on a user's request on 2026-11-30. robots.txt allows
+  // everything on lasalax.com and ultimaentrada.com. Sala X: its own agenda
+  // filtered to «Conciertos» (club nights and theatre are other categories).
+  // La2's own site shows a single featured night, so its source is the venue
+  // page of its ticket seller, UltimaEntrada; the event page adds the year
+  // and the organiser, and the venue's own club and drag nights are left out.
+  source('Sala X', 'https://lasalax.com/agenda/?category=conciertos-es', 'Sevilla', 'https://lasalax.com/', {
+    parserKey: 'sala-x-agenda',
+    ready: true,
+    reviewedAt: '2026-11-30T00:00:00.000Z',
+    structuredDataVerified: true,
+  }),
+  source('Sala La2', 'https://www.ultimaentrada.com/recinto/sala-la2-sevilla/', 'Sevilla', 'https://lasala2.com/', {
+    parserKey: 'ultimaentrada-venue',
+    ready: true,
+    reviewedAt: '2026-11-30T00:00:00.000Z',
+    structuredDataVerified: true,
+  }),
   // Madrid local scene (agent): own parsers for agendas the auto-probe could
   // not read. robots.txt allows every agenda path. Costello (empty agenda),
   // Copérnico (no dates after May 2026), Sala Vesta (ticketing widget only)
