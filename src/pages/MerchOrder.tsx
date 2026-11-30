@@ -42,6 +42,9 @@ const MerchOrder: React.FC = () => {
         if (!cancelled) setLoading(false);
       }
     };
+    // Expired reservations go back to stock (lazily, no cron); the order
+    // already reads «Caducado» from its expiry, so it does not wait for it.
+    if (reload === 0) void merchService.releaseExpired();
     load();
     return () => {
       cancelled = true;

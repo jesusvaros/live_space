@@ -19,6 +19,7 @@ import {
 import { isR2VideoType, uploadSessionParts, type R2CompletedPart, type R2MediaProvider, type R2Session, type UploadSource } from './r2';
 import type { MediaKind } from './types';
 import { deleteStoredJob, loadStoredJobs, saveStoredJob, type StoredRecord } from './uploadQueueStore';
+import { markUploadQueueActive } from './uploadQueuePresence';
 import { waitForMediaAssetId } from './uploadPost';
 import { extractVideoThumbnail, probeVideo } from './videoProbe';
 
@@ -976,7 +977,11 @@ const defaultDeps: QueueDeps = {
 let queue: UploadQueue | null = null;
 
 export const getUploadQueue = () => {
-  if (!queue) queue = new UploadQueue(defaultDeps);
+  if (!queue) {
+    queue = new UploadQueue(defaultDeps);
+    // The progress pill (loaded apart) shows up from now on.
+    markUploadQueueActive();
+  }
   return queue;
 };
 

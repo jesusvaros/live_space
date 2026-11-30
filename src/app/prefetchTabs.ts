@@ -5,10 +5,26 @@ import { readStoredCity } from '../features/agenda/agendaPrefs';
 import { mapEventsQuery } from '../hooks/useMapFilters';
 import { suggestedArtistsQuery } from '../features/discover/hooks/useDiscoverResults';
 import { readStoredLocation } from '../shared/hooks/useStoredLocation';
+import { mapOpenedRecently } from './mapVisits';
 
 // A saved copy younger than this is good enough: the tab opens on it and
 // refreshes itself then, so the prefetch skips the request.
 const FRESH_ENOUGH_MS = 10 * 60 * 1000;
+
+type NetworkInformationLike = { saveData?: boolean; effectiveType?: string };
+
+/**
+ * Offline, «Ahorro de datos» or a 2G-class link: only what is opened gets
+ * downloaded, the other tabs are not warmed.
+ */
+export const shouldSkipPrefetch = (nav: (Navigator & { connection?: NetworkInformationLike }) | undefined) => {
+  if (!nav) return false;
+  if (nav.onLine === false) return true;
+  const connection = nav.connection;
+  if (!connection) return false;
+  if (connection.saveData) return true;
+  return connection.effectiveType === '2g' || connection.effectiveType === 'slow-2g';
+};
 
 type QueryDef<T> = {
   key: readonly unknown[];
@@ -29,9 +45,7 @@ const warm = async <T>(query: QueryDef<T>) => {
  * Perfil depends on the account and workspace: those load when opened.
  */
 export const prefetchTabs = async (options: { pathname: string; profileCity?: string | null }) => {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  // «Ahorro de datos» on: only what is opened gets downloaded.
-  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  if (shouldSkipPrefetch(typeof navigator === 'undefined' ? undefined : navigator)) return;
   const { pathname } = options;
   const tasks: Array<() => Promise<unknown>> = [];
 
@@ -49,7 +63,8 @@ export const prefetchTabs = async (options: { pathname: string; profileCity?: st
       await warm(eventsListQuery({ ...window, city }));
     });
   }
-  if (!pathname.startsWith('/tabs/map')) tasks.push(() => warm(mapEventsQuery('next30')));
+  // The Map reads three whole tables: warmed only for people who use it.
+  if (!pathname.startsWith('/tabs/map') && mapOpenedRecently()) tasks.push(() => warm(mapEventsQuery('next30')));
   if (!pathname.startsWith('/tabs/discover')) tasks.push(() => warm(suggestedArtistsQuery(readStoredLocation())));
 
   for (const task of tasks) {

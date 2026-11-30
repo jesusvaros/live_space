@@ -11,6 +11,9 @@ import { clearUserPersisted, readPersisted, setPersistViewer, writePersisted } f
 import { runBeforeSignOut } from '../lib/signOutTasks';
 import { flushAnalytics, track } from '../features/analytics/analytics';
 import { completePendingSignIn } from '../features/analytics/signInEvents';
+import { useOnResume } from '../shared/hooks/useAppResume';
+
+const RESUME_REFRESH_MS = 60_000;
 
 // The signed-in person's profile is kept across restarts (per user), so the
 // app opens straight into their account instead of waiting for two requests.
@@ -259,24 +262,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  useEffect(() => {
-    const handleResume = () => {
-      if (document.visibilityState !== 'visible') return;
-      refreshProfile().catch(() => undefined);
-    };
-
-    window.addEventListener('focus', handleResume);
-    window.addEventListener('pageshow', handleResume);
-    document.addEventListener('visibilitychange', handleResume);
-    document.addEventListener('resume', handleResume);
-
-    return () => {
-      window.removeEventListener('focus', handleResume);
-      window.removeEventListener('pageshow', handleResume);
-      document.removeEventListener('visibilitychange', handleResume);
-      document.removeEventListener('resume', handleResume);
-    };
-  }, [authState.user]);
+  // Back from the background: the profile again, at most once a minute (the
+  // four resume events count once, see useAppResume).
+  useOnResume(() => {
+    refreshProfile().catch(() => undefined);
+  }, RESUME_REFRESH_MS);
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });

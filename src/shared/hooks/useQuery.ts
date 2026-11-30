@@ -9,7 +9,10 @@ import {
   serializeQueryKey,
   subscribeQuery,
 } from '../../lib/queryClient';
-import { useAppResume } from './useAppResume';
+import { isForcedResume, useAppResume } from './useAppResume';
+
+// On resume, data younger than this (or the query's own ttl) stays as it is.
+const RESUME_FRESH_MS = 15_000;
 
 type UseQueryOptions<T> = FetchQueryOptions & {
   enabled?: boolean;
@@ -93,8 +96,19 @@ export const useQuery = <T>(
     }
     if (lastResumeTick.current === resumeTick) return;
     lastResumeTick.current = resumeTick;
+    // A plain resume only reloads what has aged; pull-to-refresh always does.
+    if (!isForcedResume(resumeTick)) {
+      const current = getQuerySnapshot<T>(serializedKey);
+      // Already on its way (first load or a refresh): no second request.
+      if (current.status === 'loading') return;
+      const age = Date.now() - current.updatedAt;
+      const fresh =
+        current.status === 'success' && current.error == null && !current.fromCache &&
+        age < (options?.ttlMs ?? RESUME_FRESH_MS);
+      if (fresh) return;
+    }
     void runQuietly(true);
-  }, [enabled, refetchOnResume, resumeTick, runQuietly]);
+  }, [enabled, refetchOnResume, resumeTick, runQuietly, serializedKey, options?.ttlMs]);
 
   const data = (snapshot.data ?? options?.initialData) as T | undefined;
   const loading = snapshot.status === 'loading' || (enabled && data === undefined);
