@@ -44,6 +44,10 @@ const VENUE_TYPE_LABELS: Record<string, string> = {
   outdoor: 'Al aire libre',
 };
 
+// Only what the page shows (mapVenue fills the rest with nulls).
+const VENUE_COLUMNS =
+  'venue_place_id,subject_id,name,city,address,venue_type,latitude,longitude,website_url,photos,cover_image_url,cover_credit';
+
 const venueTypeLabel = (type?: string | null) => (type ? VENUE_TYPE_LABELS[type] || 'Sala' : 'Sala');
 
 type VenueEvent = Event & {
@@ -163,7 +167,7 @@ const VenueDetail: React.FC = () => {
       });
 
     const venueRequest = Promise.resolve(
-      supabase.from('v_subject_venues').select('*').eq('venue_place_id', id).single(),
+      supabase.from('v_subject_venues').select(VENUE_COLUMNS).eq('venue_place_id', id).single(),
     )
       .then(({ data, error: venueError }) => {
         if (venueError || !data) throw venueError || new Error('Venue not found');
