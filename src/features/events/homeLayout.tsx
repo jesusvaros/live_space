@@ -10,7 +10,7 @@ export const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
   forYou: 'Para ti',
   following: 'Lo que sigues',
   festivals: 'Festivales',
-  listings: 'Cartelera de tu ciudad',
+  listings: 'Próximos conciertos',
 };
 
 const DEFAULT_ORDER: HomeSectionKey[] = ['going', 'friends', 'forYou', 'following', 'festivals', 'listings'];

@@ -24,7 +24,7 @@ test('Inicio shows skeletons while loading, then the content (or its empty state
   await page.goto('/tabs/events');
 
   // Loading: the shape of the sections, not «Busca a tus amigos» or nothing.
-  await expect(page.getByRole('status', { name: 'Cargando cartelera' })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Cargando próximos conciertos' })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Cargando gente que sigues' })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Cargando tus planes' })).toBeVisible();
   await expect(page.getByText('Busca a tus amigos')).toHaveCount(0);
