@@ -4,31 +4,59 @@ import type { MomentStats } from '../features/events/pastConcerts';
 import { mapArtist, mapEvent, mapVenue } from './canonicalMappers';
 import { posterChain, posterSourcesFromRow, uniqueImageUrls } from '../lib/eventCover';
 import { eventCacheKey, writeCache } from './pageCache';
+import type { Festival } from '../services/festival.service';
+import type { FollowedEntity } from '../hooks/useFollowedEntities';
+import { personName, type FriendGoing } from '../services/friends.service';
 
 // Only the columns the card mappers keep (mapEvent / mapVenue / mapArtist):
 // the detail screen paints from the cached card, so it opens instantly from
 // any list. `*` here used to ship every scraper column of every concert.
-const EVENT_CARD_SELECT = `
-  id,venue_place_id,name,description,starts_at,ends_at,city,address,latitude,longitude,genres,
-  is_free,price_tiers,ticket_url,source_url,status,created_by,created_at,updated_at,image_url,
-  poster_thumb_url,poster_url,share_tag,timezone,festival_id,room,
+const EVENT_CARD_RELATIONS = `
   venue_place:venue_places!events_venue_place_id_fkey (id,name,city,address,latitude,longitude,image_url),
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name,genres,image_url)
-  )
+  )`;
+
+// One concert's page: every column the page shows.
+const EVENT_CARD_SELECT = `
+  id,venue_place_id,name,description,starts_at,ends_at,city,address,latitude,longitude,genres,
+  is_free,price_tiers,ticket_url,source_url,status,created_by,created_at,updated_at,image_url,
+  poster_thumb_url,poster_url,share_tag,timezone,festival_id,room,${EVENT_CARD_RELATIONS}
+`;
+
+/**
+ * Lists: what a card shows. No description (a fifth of a city's listing),
+ * source_url, updated_at, timezone or room: the concert page reads its full
+ * row by id when it opens. created_at stays («Nuevo» in «Lo que sigues»).
+ * The same columns as public.event_cards_json().
+ */
+export const EVENT_CARD_LIST_SELECT = `
+  id,venue_place_id,name,starts_at,ends_at,city,address,latitude,longitude,genres,
+  is_free,price_tiers,ticket_url,status,created_by,created_at,image_url,
+  poster_thumb_url,poster_url,share_tag,festival_id,${EVENT_CARD_RELATIONS}
 `;
 
 // The same, keeping only concerts whose venue matches the venue filters.
-const EVENT_CARD_SELECT_BY_VENUE = EVENT_CARD_SELECT.replace(
+const EVENT_CARD_SELECT_BY_VENUE = EVENT_CARD_LIST_SELECT.replace(
   'venue_places!events_venue_place_id_fkey',
   'venue_places!events_venue_place_id_fkey!inner',
 );
 
 // The same, keeping only concerts that list this artist. The filter runs on
 // its own alias so the card still carries the whole lineup.
-const EVENT_CARD_SELECT_BY_ARTIST = `${EVENT_CARD_SELECT},
+const EVENT_CARD_SELECT_BY_ARTIST = `${EVENT_CARD_LIST_SELECT},
   artist_filter:event_artists!inner(artist_id)`;
+
+/** The select a card query sends: full for one concert by id, slim for lists. */
+export const eventCardSelectFor = (options: Pick<EventCardQuery, 'eventId' | 'bounds' | 'artistId'>) =>
+  options.eventId
+    ? EVENT_CARD_SELECT
+    : options.bounds
+      ? EVENT_CARD_SELECT_BY_VENUE
+      : options.artistId
+        ? EVENT_CARD_SELECT_BY_ARTIST
+        : EVENT_CARD_LIST_SELECT;
 
 // PostgREST caps a response at 1000 rows; longer lists are read in pages.
 const MAX_ROWS = 1000;
@@ -106,9 +134,7 @@ export const fetchEventCards = async (options: EventCardQuery): Promise<EventLis
   const build = () => {
     let query = supabase
       .from('events')
-      .select(
-        options.bounds ? EVENT_CARD_SELECT_BY_VENUE : options.artistId ? EVENT_CARD_SELECT_BY_ARTIST : EVENT_CARD_SELECT,
-      )
+      .select(eventCardSelectFor(options))
       // One concert by its id also opens when it was cancelled (its page says
       // so); every list keeps only published ones.
       .in('status', options.eventId ? ['published', 'cancelled'] : ['published']);
@@ -299,6 +325,19 @@ let citiesRpcMissing = false;
 const sortCities = (cities: UpcomingCity[]) =>
   cities.sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, 'es'));
 
+/** get_upcoming_cities rows → the city picker's list, busiest first. */
+export const mapCityRows = (rows: any[]): UpcomingCity[] =>
+  sortCities(
+    rows
+      .map(row => ({
+        name: String(row?.city ?? '').trim(),
+        count: Number(row?.event_count ?? 0),
+        latitude: toCoordinate(row?.latitude),
+        longitude: toCoordinate(row?.longitude),
+      }))
+      .filter(city => city.name),
+  );
+
 const fetchUpcomingCitiesFallback = async (startIso: string, endIso: string) => {
   const counts = new Map<string, { name: string; count: number; latSum: number; lngSum: number; geo: number }>();
   for (let from = 0; ; from += MAX_ROWS) {
@@ -347,18 +386,7 @@ const fetchUpcomingCitiesFallback = async (startIso: string, endIso: string) => 
 export const fetchUpcomingCities = async (startIso: string, endIso: string): Promise<UpcomingCity[]> => {
   if (!citiesRpcMissing) {
     const { data, error } = await supabase.rpc('get_upcoming_cities', { p_from: startIso, p_to: endIso });
-    if (!error) {
-      return sortCities(
-        ((data || []) as any[])
-          .map(row => ({
-            name: String(row.city ?? '').trim(),
-            count: Number(row.event_count ?? 0),
-            latitude: toCoordinate(row.latitude),
-            longitude: toCoordinate(row.longitude),
-          }))
-          .filter(city => city.name),
-      );
-    }
+    if (!error) return mapCityRows((data || []) as any[]);
     citiesRpcMissing = true;
   }
   return fetchUpcomingCitiesFallback(startIso, endIso);
@@ -503,3 +531,326 @@ export const fetchMapEvents = async (options: { includePast?: boolean; endIso?: 
   ]);
   return rows.map(row => mapMapEvent(row, venues, artistImages));
 };
+
+// ---------------------------------------------------------------------------
+// Inicio in two requests: get_inicio_public and get_inicio_personal (see
+// supabase/migrations/20261130150000_inicio_bundle_rpcs.sql). Every section
+// of Inicio reads a slice of one of them instead of asking on its own.
+
+/** A festival row (v_subject_festivals columns) → Festival. */
+export const mapFestivalRow = (row: any): Festival => ({
+  id: row.festival_id,
+  subjectId: row.subject_id,
+  name: row.name,
+  editionYear: row.edition_year ?? null,
+  startsOn: row.starts_on,
+  endsOn: row.ends_on,
+  city: row.city,
+  venuePlaceId: row.venue_place_id ?? null,
+  description: row.description ?? null,
+  websiteUrl: row.website_url ?? null,
+  instagramUrl: row.instagram_url ?? null,
+  coverImageUrl: row.cover_image_url ?? null,
+  coverCredit: row.cover_credit ?? null,
+  setCount: row.set_count ?? 0,
+});
+
+export const FESTIVAL_COLUMNS =
+  'festival_id,subject_id,name,edition_year,starts_on,ends_on,city,venue_place_id,description,website_url,instagram_url,cover_image_url,cover_credit,set_count';
+
+const madridToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+
+/** Rows of the festivals not over yet, soonest first. */
+export const fetchUpcomingFestivalRows = async (limit = 12) => {
+  const { data, error } = await supabase
+    .from('v_subject_festivals')
+    .select(FESTIVAL_COLUMNS)
+    .eq('status', 'published')
+    .gte('ends_on', madridToday())
+    .order('starts_on', { ascending: true })
+    .limit(limit);
+  return { rows: (data || []) as any[], error };
+};
+
+/** The followed artists, venues and festivals (v_subject_* rows), alphabetical. */
+export const mapFollowedEntities = (rows: { artists?: any[] | null; venues?: any[] | null; festivals?: any[] | null }) => {
+  const list: FollowedEntity[] = [
+    ...(rows.artists || []).map((row: any) => ({
+      subjectId: String(row.subject_id),
+      kind: 'artist' as const,
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      imageUrl: row.avatar_url ?? null,
+      city: row.city ?? null,
+    })),
+    ...(rows.venues || []).map((row: any) => ({
+      subjectId: String(row.subject_id),
+      kind: 'venue' as const,
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      imageUrl: row.cover_image_url ?? (row.photos || [])[0] ?? null,
+      city: row.city ?? null,
+    })),
+    ...(rows.festivals || []).map((row: any) => ({
+      subjectId: String(row.subject_id),
+      kind: 'festival' as const,
+      id: String(row.id),
+      name: String(row.name ?? ''),
+      imageUrl: row.cover_image_url ?? null,
+      city: row.city ?? null,
+    })),
+  ];
+  // Callers reorder by upcoming concerts; alphabetical keeps it stable.
+  return list.sort((left, right) => left.name.localeCompare(right.name, 'es'));
+};
+
+/**
+ * One request for everyone who asks at the same moment: several sections
+ * (or a forced refresh from each of them, on resume or back online) reading
+ * the same bundle share the request already running instead of each sending
+ * their own.
+ */
+const sharedLoads = new Map<string, { promise: Promise<unknown>; startedAt: number }>();
+
+export const shareInFlight = <T>(key: string, load: () => Promise<T>, windowMs = 3_000): Promise<T> => {
+  const current = sharedLoads.get(key);
+  if (current && Date.now() - current.startedAt < windowMs) return current.promise as Promise<T>;
+  const promise = load();
+  const entry = { promise, startedAt: Date.now() };
+  sharedLoads.set(key, entry);
+  const done = () => {
+    if (sharedLoads.get(key) === entry) sharedLoads.delete(key);
+  };
+  promise.then(done, done);
+  return promise;
+};
+
+/** The shared request running now for this key, if any. */
+export const pendingSharedLoad = <T>(key: string) => (sharedLoads.get(key)?.promise as Promise<T> | undefined) ?? null;
+
+const isMissingFunction =(error: { code?: string } | null) =>
+  Boolean(error && (error.code === 'PGRST202' || error.code === '42883'));
+
+const cardsOf = (rows: unknown): EventListItem[] => {
+  const cards = (Array.isArray(rows) ? rows : []).map(mapEventCard);
+  // Any listed concert opens instantly (in memory only: the lists are what
+  // the persistent cache keeps).
+  for (const card of cards) writeCache(eventCacheKey(card.id), card, { persist: false });
+  return cards;
+};
+
+const idsOf = (values: unknown): string[] =>
+  (Array.isArray(values) ? values : []).map(value => (value == null ? '' : String(value))).filter(Boolean);
+
+const cityKeyOf = (city?: string | null) => (city ? city.trim().toLocaleLowerCase('es') : '');
+
+export type InicioPublic = { cities: UpcomingCity[]; events: EventListItem[]; festivals: Festival[] };
+
+/** get_inicio_public's JSON → the shapes the sections already use. */
+export const mapInicioPublic = (json: any): InicioPublic => ({
+  cities: mapCityRows(Array.isArray(json?.cities) ? json.cities : []),
+  events: cardsOf(json?.events),
+  festivals: (Array.isArray(json?.festivals) ? json.festivals : []).map(mapFestivalRow),
+});
+
+let inicioPublicRpcMissing = false;
+
+/**
+ * Inicio for anyone, one request: the cities with concerts in the window,
+ * the city's concerts (every city without one) and the upcoming festivals.
+ * Until the function is deployed, the three queries it replaces.
+ */
+export const fetchInicioPublic = (options: { startIso: string; endIso: string; city?: string | null }) =>
+  shareInFlight(`inicio:public:${options.startIso}:${options.endIso}:${cityKeyOf(options.city)}`, async (): Promise<InicioPublic> => {
+    const city = options.city?.trim() || null;
+    if (!inicioPublicRpcMissing) {
+      const { data, error } = await supabase.rpc('get_inicio_public', {
+        p_from: options.startIso,
+        p_to: options.endIso,
+        p_city: city,
+      });
+      if (!error) return mapInicioPublic(data);
+      if (!isMissingFunction(error)) throw error;
+      inicioPublicRpcMissing = true;
+    }
+    const [cities, events, festivals] = await Promise.all([
+      fetchUpcomingCities(options.startIso, options.endIso),
+      fetchEventCards({ startIso: options.startIso, endIso: options.endIso, city: city || undefined }),
+      fetchUpcomingFestivalRows(),
+    ]);
+    return { cities, events, festivals: festivals.rows.map(mapFestivalRow) };
+  });
+
+export type InicioAttendance = { event_id: string; status: 'going' | 'attended'; created_at: string };
+
+export type InicioPerson = {
+  id: string;
+  subjectId: string | null;
+  name: string;
+  username: string | null;
+  avatarUrl: string | null;
+};
+
+export type InicioPersonal = {
+  /** «Voy» and «Estuve», newest first (up to 200). */
+  attendance: InicioAttendance[];
+  /** Saved concerts. */
+  saves: string[];
+  /** Every subject id they follow (artists, venues, festivals, people). */
+  follows: string[];
+  /** The followed artists, venues and festivals. */
+  entities: FollowedEntity[];
+  /** The people they follow. */
+  people: InicioPerson[];
+  /** Upcoming «Voy» of the people they follow (friends_going). */
+  friendsGoing: FriendGoing[];
+  /** Concerts they uploaded moments to. */
+  postEventIds: string[];
+  /** Concerts in the window of what they follow, any city. */
+  followedEventIds: string[];
+  /** One card per concert above. */
+  events: EventListItem[];
+};
+
+/** get_inicio_personal's JSON → the shapes the sections already use. */
+export const mapInicioPersonal = (json: any): InicioPersonal => ({
+  attendance: (Array.isArray(json?.attendance) ? json.attendance : [])
+    .filter((row: any) => row?.event_id && (row.status === 'going' || row.status === 'attended'))
+    .map((row: any) => ({ event_id: String(row.event_id), status: row.status, created_at: String(row.created_at ?? '') })),
+  saves: idsOf(json?.saves),
+  follows: idsOf(json?.follows),
+  entities: mapFollowedEntities({ artists: json?.artists, venues: json?.venues, festivals: json?.festivals }),
+  people: (Array.isArray(json?.people) ? json.people : []).map((row: any) => ({
+    id: String(row.id),
+    subjectId: row.subject_id ? String(row.subject_id) : null,
+    name: personName(row),
+    username: row.username ?? null,
+    avatarUrl: row.avatar_url ?? null,
+  })),
+  friendsGoing: (Array.isArray(json?.friends_going) ? json.friends_going : []).map((row: any) => ({
+    eventId: String(row.event_id),
+    startsAt: String(row.starts_at ?? ''),
+    friendId: String(row.friend_id),
+    name: personName(row),
+    username: row.username ?? null,
+    avatarUrl: row.avatar_url ?? null,
+  })),
+  postEventIds: idsOf(json?.post_event_ids),
+  followedEventIds: idsOf(json?.followed_event_ids),
+  events: cardsOf(json?.events),
+});
+
+const rowsOrThrow = <T>(result: { data: T[] | null; error: unknown }) => {
+  if (result.error) throw result.error;
+  return result.data || [];
+};
+
+/** Cards for many ids: requests of at most 150 ids (URL length), soonest first. */
+const fetchCardsByIds = async (ids: string[]) => {
+  const unique = [...new Set(ids)];
+  const chunks: string[][] = [];
+  for (let index = 0; index < unique.length; index += 150) chunks.push(unique.slice(index, index + 150));
+  const pages = await Promise.all(chunks.map(chunk => fetchEventCards({ eventIds: chunk })));
+  return pages.flat();
+};
+
+// Before get_inicio_personal is deployed: the queries it replaces.
+const fetchInicioPersonalFallback = async (userId: string, startIso: string, endIso: string): Promise<InicioPersonal> => {
+  const [subject, attendance, saves, posts, friends] = await Promise.all([
+    supabase.from('subjects').select('id').eq('type', 'user').eq('profile_id', userId).maybeSingle(),
+    supabase
+      .from('event_attendance')
+      .select('event_id,status,created_at')
+      .eq('profile_id', userId)
+      .in('status', ['going', 'attended'])
+      .order('created_at', { ascending: false })
+      .limit(200),
+    supabase.from('event_saves').select('event_id').eq('profile_id', userId).order('created_at', { ascending: false }).limit(500),
+    supabase.from('posts').select('event_id').eq('author_id', userId).order('created_at', { ascending: false }).limit(1000),
+    supabase.rpc('friends_going', { p_from: startIso, p_to: null, p_friend: null, p_event: null }),
+  ]);
+  if (subject.error) throw subject.error;
+  const mySubjectId = (subject.data as { id?: string } | null)?.id ?? null;
+  const follows = mySubjectId
+    ? rowsOrThrow(await supabase.from('follows').select('target_subject_id').eq('follower_subject_id', mySubjectId)).map(
+        (row: any) => String(row.target_subject_id),
+      )
+    : [];
+  const [artists, venues, festivals, people] = follows.length
+    ? await Promise.all([
+        supabase.from('v_subject_artists').select('subject_id,id,name,city,avatar_url').in('subject_id', follows),
+        supabase.from('v_subject_venues').select('subject_id,id,name,city,photos,cover_image_url').in('subject_id', follows),
+        supabase.from('v_subject_festivals').select('subject_id,id,name,city,cover_image_url').in('subject_id', follows),
+        supabase
+          .from('subjects')
+          .select('id, profile:profiles!subjects_profile_id_fkey(id, username, display_name, avatar_url)')
+          .eq('type', 'user')
+          .in('id', follows),
+      ])
+    : [null, null, null, null];
+  const artistRows = artists ? rowsOrThrow(artists) : [];
+  const venueRows = venues ? rowsOrThrow(venues) : [];
+  const festivalRows = festivals && !festivals.error ? festivals.data || [] : [];
+  const personRows = (people && !people.error ? people.data || [] : [])
+    .map((row: any) => {
+      const profile = Array.isArray(row.profile) ? row.profile[0] : row.profile;
+      return profile ? { ...profile, subject_id: row.id } : null;
+    })
+    .filter((row: any) => row && row.id !== userId);
+  const followed = await fetchFollowedEventCards({
+    artistIds: artistRows.map((row: any) => String(row.id)),
+    venueIds: venueRows.map((row: any) => String(row.id)),
+    festivalIds: festivalRows.map((row: any) => String(row.id)),
+    startIso,
+    endIso,
+  });
+  const attendanceRows = rowsOrThrow(attendance);
+  const saveIds = rowsOrThrow(saves).map((row: any) => String(row.event_id));
+  const postIds = [...new Set(rowsOrThrow(posts).map((row: any) => (row.event_id ? String(row.event_id) : '')).filter(Boolean))].slice(0, 300);
+  const friendRows = friends.error ? [] : ((friends.data || []) as any[]);
+  const cards = await fetchCardsByIds([
+    ...attendanceRows.map((row: any) => String(row.event_id)),
+    ...saveIds,
+    ...postIds,
+    ...friendRows.map(row => String(row.event_id)),
+  ]);
+  const byId = new Map([...cards, ...followed].map(card => [card.id, card]));
+  return {
+    ...mapInicioPersonal({
+      attendance: attendanceRows,
+      saves: saveIds,
+      follows,
+      artists: artistRows,
+      venues: venueRows,
+      festivals: festivalRows,
+      people: personRows,
+      friends_going: friendRows,
+      post_event_ids: postIds,
+      followed_event_ids: followed.map(card => card.id),
+    }),
+    events: [...byId.values()].sort(
+      (left, right) => left.starts_at.localeCompare(right.starts_at) || left.id.localeCompare(right.id),
+    ),
+  };
+};
+
+let inicioPersonalRpcMissing = false;
+
+/**
+ * Inicio for the signed-in viewer, one request: their «Voy», saved concerts,
+ * follows (and what is behind them), the plans of the people they follow,
+ * the concerts they uploaded to and one card per concert those refer to.
+ */
+export const inicioPersonalLoadKey = (options: { userId: string; startIso: string; endIso: string }) =>
+  `inicio:personal:${options.userId}:${options.startIso}:${options.endIso}`;
+
+export const fetchInicioPersonal = (options: { userId: string; startIso: string; endIso: string }) =>
+  shareInFlight(inicioPersonalLoadKey(options), async (): Promise<InicioPersonal> => {
+    if (!inicioPersonalRpcMissing) {
+      const { data, error } = await supabase.rpc('get_inicio_personal', { p_from: options.startIso, p_to: options.endIso });
+      if (!error) return mapInicioPersonal(data);
+      if (!isMissingFunction(error)) throw error;
+      inicioPersonalRpcMissing = true;
+    }
+    return fetchInicioPersonalFallback(options.userId, options.startIso, options.endIso);
+  });

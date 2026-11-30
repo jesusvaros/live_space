@@ -1,12 +1,9 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../../../lib/supabase';
-import { fetchEventCards } from '../../../data/eventQueries';
-import { useQuery } from '../../../shared/hooks/useQuery';
+import { useInicioPersonal } from '../hooks/useEventsList';
 import EventPosterTile from '../components/EventPosterTile';
 import { getEventCoverImage } from '../utils';
 import { EventListItem } from '../types';
-import { PERSIST_MAX_AGE } from '../../../lib/persistentCache';
 import HomeSectionHeader from './HomeSectionHeader';
 import { IconTicket } from '../../../components/icons';
 
@@ -23,30 +20,19 @@ const GoingSection: React.FC<GoingSectionProps> = ({ userId }) => {
   // Tonight's concert stays listed for a few hours after doors.
   const fromIso = useMemo(() => new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), []);
 
-  const { data } = useQuery<Plan[]>(
-    ['home:going', userId ?? ''],
-    async () => {
-      if (!userId) return EMPTY;
-      const [going, saved] = await Promise.all([
-        supabase.from('event_attendance').select('event_id').eq('profile_id', userId).eq('status', 'going'),
-        supabase.from('event_saves').select('event_id').eq('profile_id', userId),
-      ]);
-      if (going.error) throw going.error;
-      if (saved.error) throw saved.error;
-      const goingIds = new Set((going.data || []).map((row: any) => String(row.event_id)));
-      const ids = [...new Set([...goingIds, ...(saved.data || []).map((row: any) => String(row.event_id))])];
-      const events = await fetchEventCards({ eventIds: ids, startIso: fromIso });
-      return events.map(event => ({ event, going: goingIds.has(event.id) }));
-    },
-    {
-      enabled: Boolean(userId),
-      ttlMs: 10_000,
-      initialData: EMPTY,
-      persist: { maxAgeMs: PERSIST_MAX_AGE.user, userId, key: 'inicio:going' },
-    },
-  );
+  // A slice of Inicio's personal data (one request for every section).
+  const { personal } = useInicioPersonal();
+  const data = useMemo(() => {
+    if (!personal) return EMPTY;
+    const goingIds = new Set(personal.attendance.filter(row => row.status === 'going').map(row => row.event_id));
+    const ids = new Set([...goingIds, ...personal.saves]);
+    const list = personal.events
+      .filter(event => ids.has(event.id))
+      .map(event => ({ event, going: goingIds.has(event.id) }));
+    return list.length ? list : EMPTY;
+  }, [personal]);
 
-  // A saved copy from yesterday may hold a concert that is over.
+  // Tonight's concert stays a few hours after doors; nothing older.
   const plans = useMemo(() => {
     const list = data || EMPTY;
     const from = Date.parse(fromIso);

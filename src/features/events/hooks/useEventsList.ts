@@ -1,45 +1,88 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { EventListItem } from '../types';
 import { useQuery } from '../../../shared/hooks/useQuery';
-import { fetchEventCards, fetchUpcomingCities, type UpcomingCity } from '../../../data/eventQueries';
+import { fetchQuery, getQuerySnapshot, serializeQueryKey } from '../../../lib/queryClient';
+import {
+  fetchInicioPersonal,
+  fetchInicioPublic,
+  inicioPersonalLoadKey,
+  pendingSharedLoad,
+  type InicioPersonal,
+  type InicioPublic,
+  type UpcomingCity,
+} from '../../../data/eventQueries';
 import { eventCacheKey, primeCache } from '../../../data/pageCache';
 import { PERSIST_MAX_AGE } from '../../../lib/persistentCache';
+import { useAuth } from '../../../contexts/AuthContext';
+import type { Festival } from '../../../services/festival.service';
+import { isFollowingLocation, readStoredCity } from '../../agenda/agendaPrefs';
+import { DEFAULT_CITY } from '../../agenda/homeCity';
+import { inicioWindow } from '../inicioWindow';
 
 const EMPTY_EVENTS: EventListItem[] = [];
 const EMPTY_CITIES: UpcomingCity[] = [];
+const EMPTY_FESTIVALS: Festival[] = [];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const cityKeyOf = (city?: string | null) => (city ? city.trim().toLocaleLowerCase('es') : '');
 
+type InicioRange = { startIso: string; endIso: string };
+
 /**
- * Inicio's queries, shared with the tab prefetch (app/prefetchTabs) so both
- * use the same keys. The window moves every day; the saved copy is kept per
- * city (and per window length) so yesterday's list still paints today while
- * the new one loads.
+ * Inicio's public data in one request (get_inicio_public): the cities with
+ * concerts, the city's concerts and the upcoming festivals. Shared with the
+ * tab prefetch (app/prefetchTabs) so both use the same key. The window moves
+ * every day; the saved copy is kept per city so yesterday's list still paints
+ * today while the new one loads.
  */
-export const eventsListQuery = (options: { startIso: string; endIso: string; city?: string | null }) => {
+export const inicioPublicQuery = (options: InicioRange & { city?: string | null }) => {
   const cityKey = cityKeyOf(options.city);
   return {
-    key: ['events:list', options.startIso, options.endIso, cityKey] as const,
-    fn: () => fetchEventCards({ startIso: options.startIso, endIso: options.endIso, city: options.city || undefined }),
+    key: ['inicio:public', options.startIso, options.endIso, cityKey] as const,
+    fn: () => fetchInicioPublic({ startIso: options.startIso, endIso: options.endIso, city: options.city || null }),
     options: {
       ttlMs: 60_000,
-      persist: { maxAgeMs: PERSIST_MAX_AGE.publicList, key: `inicio:events:${cityKey}` },
+      persist: { maxAgeMs: PERSIST_MAX_AGE.publicList, key: `inicio:public:${cityKey}` },
     },
   };
 };
 
-export const upcomingCitiesQuery = (options: { startIso: string; endIso: string }) => {
+/** The city's concerts: the same query (and key) as the rest of Inicio's public data. */
+export const eventsListQuery = inicioPublicQuery;
+
+/**
+ * The city Inicio will most likely show before the cities arrive: the chosen
+ * one, else Madrid. The city picker and the festivals come from that city's
+ * bundle, so on a normal open the listing's request brings them too.
+ */
+export const inicioGuessCity = () => (isFollowingLocation() ? null : readStoredCity()) || DEFAULT_CITY;
+
+const guessBundle = (range: InicioRange) => {
+  const query = inicioPublicQuery({ ...range, city: inicioGuessCity() });
+  return fetchQuery<InicioPublic>(query.key, query.fn, query.options);
+};
+
+export const upcomingCitiesQuery = (options: InicioRange) => {
   const days = Math.round((Date.parse(options.endIso) - Date.parse(options.startIso)) / DAY_MS);
   return {
     key: ['events:cities', options.startIso, options.endIso] as const,
-    fn: () => fetchUpcomingCities(options.startIso, options.endIso),
+    fn: async () => (await guessBundle(options)).cities,
     options: {
       ttlMs: 5 * 60_000,
       persist: { maxAgeMs: PERSIST_MAX_AGE.publicList, key: `inicio:cities:${days}` },
     },
   };
 };
+
+/** Upcoming festivals in every city: a slice of Inicio's public bundle. */
+export const upcomingFestivalsQuery = () => ({
+  key: ['home:festivals'] as const,
+  fn: async () => (await guessBundle(inicioWindow())).festivals,
+  options: {
+    ttlMs: 5 * 60_000,
+    persist: { maxAgeMs: PERSIST_MAX_AGE.publicList },
+  },
+});
 
 /**
  * Concert cards in the window. With a city, only that city's (what Inicio
@@ -48,21 +91,20 @@ export const upcomingCitiesQuery = (options: { startIso: string; endIso: string 
 export const useEventsList = (options: { startIso: string; endIso: string; city?: string | null; enabled?: boolean }) => {
   const cityKey = cityKeyOf(options.city);
   const query = useMemo(
-    () => eventsListQuery({ startIso: options.startIso, endIso: options.endIso, city: options.city }),
+    () => inicioPublicQuery({ startIso: options.startIso, endIso: options.endIso, city: options.city }),
     // The city counts by its key (case and spaces do not refetch).
     [cityKey, options.endIso, options.startIso]
   );
 
-  const { data, loading, error } = useQuery<EventListItem[]>(query.key, query.fn, {
+  const { data, loading, error } = useQuery<InicioPublic>(query.key, query.fn, {
     // Public listings: no need to wait for the session.
     ...query.options,
-    initialData: EMPTY_EVENTS,
     enabled: options.enabled ?? true,
   });
 
   // A copy saved yesterday may still list concerts that are over.
   const events = useMemo(() => {
-    const list = data || EMPTY_EVENTS;
+    const list = data?.events || EMPTY_EVENTS;
     const from = Date.parse(options.startIso);
     return list.some(event => Date.parse(event.starts_at) < from)
       ? list.filter(event => Date.parse(event.starts_at) >= from)
@@ -89,4 +131,72 @@ export const useUpcomingCities = (options: { startIso: string; endIso: string })
   );
   const { data, status } = useQuery<UpcomingCity[]>(query.key, query.fn, query.options);
   return { cities: data || EMPTY_CITIES, ready: status === 'success' || status === 'error', failed: status === 'error' };
+};
+
+/** Festivals not over yet, soonest first. */
+export const useUpcomingFestivals = () => {
+  const query = useMemo(() => upcomingFestivalsQuery(), []);
+  const { data } = useQuery<Festival[]>(query.key, query.fn, { ...query.options, initialData: EMPTY_FESTIVALS });
+  return data || EMPTY_FESTIVALS;
+};
+
+/**
+ * Everything of Inicio about the signed-in viewer in one request
+ * (get_inicio_personal). Every section about them («Voy», «Gente que sigues»,
+ * the hero, «Lo que sigues», the history) reads a slice of it.
+ */
+export const inicioPersonalQuery = (userId: string | null, range: InicioRange = inicioWindow()) => ({
+  key: ['inicio:personal', userId ?? '', range.startIso, range.endIso] as const,
+  fn: (): Promise<InicioPersonal> =>
+    userId
+      ? fetchInicioPersonal({ userId, startIso: range.startIso, endIso: range.endIso })
+      : Promise.reject(new Error('Sin sesión')),
+  options: {
+    ttlMs: 10_000,
+    // Theirs: saved under their account only.
+    persist: { maxAgeMs: PERSIST_MAX_AGE.user, userId, key: 'inicio:personal' },
+  },
+});
+
+/**
+ * After a change of theirs (a follow, a «Voy», a new moment): Inicio's
+ * personal data again, once, for every section that shows it.
+ */
+export const refreshInicioPersonal = (userId: string | null) => {
+  if (!userId) return Promise.resolve(undefined);
+  const query = inicioPersonalQuery(userId);
+  return fetchQuery<InicioPersonal>(query.key, query.fn, { ...query.options, force: true }).catch(() => undefined);
+};
+
+/**
+ * Inicio's personal data when it is being read right now or was read in the
+ * last seconds, else null: a screen that needs only a part of it (who they
+ * follow) then asks for that part alone instead of the whole bundle.
+ */
+export const recentInicioPersonal = (userId: string | null): Promise<InicioPersonal> | null => {
+  if (!userId) return null;
+  const range = inicioWindow();
+  const pending = pendingSharedLoad<InicioPersonal>(inicioPersonalLoadKey({ userId, ...range }));
+  if (pending) return pending;
+  const snapshot = getQuerySnapshot<InicioPersonal>(serializeQueryKey(inicioPersonalQuery(userId, range).key));
+  if (snapshot.data && !snapshot.fromCache && !snapshot.error && Date.now() - snapshot.updatedAt < 10_000) {
+    return Promise.resolve(snapshot.data);
+  }
+  return null;
+};
+
+export const useInicioPersonal = () => {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  // Fixed while mounted, like Inicio's own window: the same key everywhere.
+  const [range] = useState(() => inicioWindow());
+  const query = useMemo(() => inicioPersonalQuery(userId, range), [range, userId]);
+  const result = useQuery<InicioPersonal>(query.key, query.fn, { ...query.options, enabled: Boolean(userId) });
+  return {
+    userId,
+    personal: userId ? result.data : undefined,
+    status: result.status,
+    loading: Boolean(userId) && result.loading,
+    refetch: () => refreshInicioPersonal(userId),
+  };
 };

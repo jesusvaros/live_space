@@ -1,5 +1,5 @@
 import { supabase } from '../api';
-import { fetchEventCards } from '../data/eventQueries';
+import { FESTIVAL_COLUMNS, fetchEventCards, fetchUpcomingFestivalRows, mapFestivalRow } from '../data/eventQueries';
 import type { EventListItem } from '../features/events/types';
 import { normalizeForMatching } from '../normalize/normalizeText';
 import { isMissingRelation } from './claims.service';
@@ -21,27 +21,7 @@ export type Festival = {
   setCount: number;
 };
 
-const FESTIVAL_COLUMNS =
-  'festival_id,subject_id,name,edition_year,starts_on,ends_on,city,venue_place_id,description,website_url,instagram_url,cover_image_url,cover_credit,set_count';
-
-const mapFestival = (row: any): Festival => ({
-  id: row.festival_id,
-  subjectId: row.subject_id,
-  name: row.name,
-  editionYear: row.edition_year ?? null,
-  startsOn: row.starts_on,
-  endsOn: row.ends_on,
-  city: row.city,
-  venuePlaceId: row.venue_place_id ?? null,
-  description: row.description ?? null,
-  websiteUrl: row.website_url ?? null,
-  instagramUrl: row.instagram_url ?? null,
-  coverImageUrl: row.cover_image_url ?? null,
-  coverCredit: row.cover_credit ?? null,
-  setCount: row.set_count ?? 0,
-});
-
-const madridToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+const mapFestival = mapFestivalRow;
 
 // "12–14 JUN" or "30 JUN – 2 JUL" (Madrid dates, no time).
 export const festivalDateRange = (festival: Pick<Festival, 'startsOn' | 'endsOn'>) => {
@@ -66,18 +46,12 @@ export const festivalService = {
 
   // Festivals not over yet, soonest first. Empty until the migration runs.
   async listUpcoming(limit = 12): Promise<Festival[]> {
-    const { data, error } = await supabase
-      .from('v_subject_festivals')
-      .select(FESTIVAL_COLUMNS)
-      .eq('status', 'published')
-      .gte('ends_on', madridToday())
-      .order('starts_on', { ascending: true })
-      .limit(limit);
+    const { rows, error } = await fetchUpcomingFestivalRows(limit);
     if (error) {
       if (isMissingRelation(error)) return [];
       throw error;
     }
-    return (data || []).map(mapFestival);
+    return rows.map(mapFestival);
   },
 
   async listSets(festivalId: string): Promise<EventListItem[]> {
