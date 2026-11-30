@@ -534,7 +534,7 @@ export const fetchMapEvents = async (options: { includePast?: boolean; endIso?: 
 
 // ---------------------------------------------------------------------------
 // Inicio in two requests: get_inicio_public and get_inicio_personal (see
-// supabase/migrations/20261130150000_inicio_bundle_rpcs.sql). Every section
+// supabase/migrations/20261130183000_inicio_bundle_rpcs.sql). Every section
 // of Inicio reads a slice of one of them instead of asking on its own.
 
 /** A festival row (v_subject_festivals columns) → Festival. */
