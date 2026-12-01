@@ -1,97 +1,147 @@
-import type { RawScrapedEvent, VenueParser } from '../../types/scrape.js';
-import { billArtistNames, withTitleArtists } from './shared.js';
+import type { RawScrapedEvent, ScrapeSource, VenueParser } from '../../types/scrape.js';
+import { inferYear, isCancelled, isNotConcert, madridIso, monthNumber } from './localScene.js';
+import { billArtistNames, htmlToText, withTitleArtists } from './shared.js';
 
-// Sala Malandar (Sevilla) lists its "qode-event" posts in an Elementor loop:
-// each card has day, month and poster but no title. The event page has the
-// title and "FECHA: 27 FEB / HORA: 21:00", never the year. The year is taken
-// from the poster's upload folder (/uploads/2026/10/): the first occurrence
-// of that day and month on or after the upload month. Without a poster, the
-// next occurrence from today. Only "conciertos" cards are kept; "clubbing"
-// nights are DJ sessions.
+// Sala Malandar (Sevilla) lists its "qode-event" posts in two Elementor loops
+// on /programacion/: a carousel (day, month, poster) and a list (day, month,
+// title). Both only show nights still to come, in date order. The event page
+// has the title, "FECHA: 27 FEB / HORA: 21:00" and the ticket link, never the
+// year. Like other listings without a year (Freedonia), the year is the next
+// occurrence of that day and month; because the listing is in date order, a
+// date that falls months before the previous card belongs to the year after
+// (a programme that reaches past twelve months). Only "conciertos" cards are
+// kept: "clubbing" nights are DJ sessions.
+
+type SourceLike = Pick<ScrapeSource, 'base_url' | 'name' | 'city'>;
+
+export type MalandarCard = { url: string; day: number; month: number; title?: string; imageUrl?: string };
+export type MalandarDetail = { title?: string; day?: number; month?: number; time?: string; imageUrl?: string; ticketUrl?: string };
 
 const DETAIL_DELAY_MS = 1_000;
-const MONTHS: Record<string, number> = {
-  ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12,
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Out-of-order cards within a few weeks (20 FEB listed before 16 FEB) are
+// not a year change; DIC → ENE is.
+const YEAR_WRAP_MS = 90 * DAY_MS;
+
+// Nights the venue files under «conciertos» that are not music.
+const NOT_MUSIC_RE = /\b(?:skate\w*|mercadillo|taller|monólogos?|stand[ -]?up|comedia)\b/i;
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+const headings = (html: string): string[] =>
+  Array.from(html.matchAll(/class="elementor-heading-title[^"]*"[^>]*>([\s\S]*?)<\/(?:p|h\d|div|span)>/g))
+    .map((match) => htmlToText(match[1]).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+const dayMonth = (dayText: string | undefined, monthText: string | undefined) => {
+  const day = Number(dayText);
+  const month = monthNumber((monthText || '').slice(0, 3));
+  return Number.isInteger(day) && day >= 1 && day <= 31 && month ? { day, month } : undefined;
 };
 
-type Card = { url: string; imageUrl?: string };
-type Detail = { title?: string; day?: string; month?: string; time?: string; imageUrl?: string };
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// The agenda only lists upcoming nights, so a year that leaves the date more
-// than a week in the past (a poster reused from an earlier tour) moves on.
-export const inferMalandarYear = (day: number, month: number, imageUrl: string | undefined, now: Date): number => {
-  const upload = imageUrl?.match(/\/uploads\/(20\d{2})\/(\d{2})\//);
-  let year = now.getUTCFullYear();
-  if (upload) {
-    const uploadYear = Number(upload[1]);
-    year = month >= Number(upload[2]) ? uploadYear : uploadYear + 1;
+// Concert cards of both loops, merged by event page, in listing order.
+export const parseMalandarListing = (html: string): MalandarCard[] => {
+  const cards = new Map<string, MalandarCard>();
+  const chunks = html.split(/(?=<div\b[^>]*data-elementor-type="loop-item")/).slice(1);
+  for (const chunk of chunks) {
+    const openTag = chunk.match(/^<div\b[^>]*>/)?.[0] ?? '';
+    if (!/\bqode-event-type-conciertos\b/.test(openTag)) continue;
+    const url = chunk.match(/href="(https?:\/\/[^"]*\/event\/[^"]+)"/)?.[1];
+    const [dayText, monthText, ...rest] = headings(chunk);
+    const date = dayMonth(dayText, monthText);
+    if (!url || !date) continue;
+    // Only the poster inside the event link: the footer logo follows the last card.
+    const imageUrl = chunk.match(/<a\s[^>]*href="[^"]*\/event\/[^"]*"[^>]*>\s*<img\b[^>]*\bsrc="([^"]+)"/)?.[1];
+    const current = cards.get(url);
+    cards.set(url, {
+      url,
+      day: current?.day ?? date.day,
+      month: current?.month ?? date.month,
+      title: current?.title ?? rest[0],
+      imageUrl: current?.imageUrl ?? imageUrl,
+    });
   }
-  const earliest = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-  while (Date.UTC(year, month - 1, day) < earliest) year += 1;
-  return year;
+  return Array.from(cards.values());
+};
+
+export const parseMalandarDetail = (html: string): MalandarDetail => {
+  const list = headings(html);
+  const dateIndex = list.findIndex((text) => /^FECHA:?$/i.test(text));
+  const timeIndex = list.findIndex((text) => /^HORA:?$/i.test(text));
+  const date = dateIndex >= 0 ? dayMonth(list[dateIndex + 1], list[dateIndex + 2]) : undefined;
+  const ticketUrl = html.match(/<a\s[^>]*qodef-qi-button[^>]*href="(https?:\/\/(?![^"]*salamalandar\.com)[^"]+)"/)?.[1];
+  return {
+    title: dateIndex > 0 ? list[dateIndex - 1] : undefined,
+    day: date?.day,
+    month: date?.month,
+    time: timeIndex >= 0 ? list[timeIndex + 1]?.match(/\b(\d{1,2}:\d{2})\b/)?.[1] : undefined,
+    imageUrl: html.match(/<meta\s[^>]*property="og:image"[^>]*content="([^"]+)"/)?.[1],
+    ticketUrl: ticketUrl?.replace(/\?$/, ''),
+  };
+};
+
+// One year per card, in listing order.
+export const malandarYears = (cards: Array<Pick<MalandarCard, 'day' | 'month'>>, now = new Date()): number[] => {
+  let previous: number | undefined;
+  return cards.map(({ day, month }) => {
+    let year = inferYear(month, day, now);
+    while (previous !== undefined && Date.UTC(year, month - 1, day) < previous - YEAR_WRAP_MS) year += 1;
+    const time = Date.UTC(year, month - 1, day);
+    previous = previous === undefined ? time : Math.max(previous, time);
+    return year;
+  });
+};
+
+export const malandarEvent = (
+  card: MalandarCard,
+  detail: MalandarDetail,
+  year: number,
+  source: SourceLike,
+): RawScrapedEvent | null => {
+  const title = detail.title || card.title;
+  if (!title || isCancelled(title) || isNotConcert(title) || NOT_MUSIC_RE.test(title)) return null;
+  // The listing date is the one the year was worked out for.
+  const { day, month } = card;
+  const clock = detail.time?.match(/^(\d{1,2}):(\d{2})$/);
+  const startsAt = clock ? madridIso(year, month, day, Number(clock[1]), Number(clock[2])) : null;
+  const time = clock ? ` ${pad(Number(clock[1]))}:${clock[2]}` : '';
+  const imageUrl = card.imageUrl || detail.imageUrl;
+  return {
+    sourceUrl: source.base_url,
+    sourceEventUrl: card.url,
+    sourceEventId: card.url,
+    title,
+    dateText: `${pad(day)}/${pad(month)}/${year}${time}`,
+    startsAt: startsAt ?? undefined,
+    venueName: source.name,
+    city: source.city || undefined,
+    artistNames: billArtistNames(title),
+    imageUrl,
+    rawPayload: {
+      title,
+      day,
+      month,
+      time: detail.time ?? null,
+      year,
+      imageUrl: imageUrl ?? null,
+      ticketUrl: detail.ticketUrl ?? null,
+    },
+  };
 };
 
 export const malandarAgendaParser: VenueParser = {
   key: 'malandar-agenda',
   canHandle: (_url, html) => html.includes('qode-event-type-conciertos'),
   parseListPage: async (page, source) => {
-    const cards: Card[] = await page.evaluate(() =>
-      Array.from(document.querySelectorAll<HTMLElement>('.e-loop-item.qode-event-type-conciertos')).flatMap((item) => {
-        const url = item.querySelector<HTMLAnchorElement>('a[href*="/event/"]')?.href;
-        if (!url) return [];
-        const img = item.querySelector('img');
-        return [{ url, imageUrl: img?.getAttribute('data-src') || img?.getAttribute('src') || undefined }];
-      }),
-    );
-
-    const readDetail = (html: string) =>
-      page.evaluate((rawHtml): Detail => {
-        const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
-        const headings = Array.from(parsed.querySelectorAll('.elementor-heading-title'))
-          .map((element) => element.textContent?.replace(/\s+/g, ' ').trim() || '')
-          .filter(Boolean);
-        const dateIndex = headings.findIndex((text) => /^FECHA:?$/i.test(text));
-        const timeIndex = headings.findIndex((text) => /^HORA:?$/i.test(text));
-        return {
-          title: dateIndex > 0 ? headings[dateIndex - 1] : undefined,
-          day: dateIndex >= 0 ? headings[dateIndex + 1] : undefined,
-          month: dateIndex >= 0 ? headings[dateIndex + 2] : undefined,
-          time: timeIndex >= 0 ? headings[timeIndex + 1]?.match(/\b(\d{1,2}:\d{2})\b/)?.[1] : undefined,
-          imageUrl: parsed.querySelector('meta[property="og:image"]')?.getAttribute('content') || undefined,
-        };
-      }, html);
-
-    const now = new Date();
+    const cards = parseMalandarListing(await page.content());
+    const years = malandarYears(cards);
     const events: RawScrapedEvent[] = [];
-    const seen = new Set<string>();
-    for (const card of cards) {
-      if (seen.has(card.url)) continue;
-      seen.add(card.url);
-
-      await wait(DETAIL_DELAY_MS);
-      const response = await page.context().request.get(card.url).catch(() => null);
+    for (const [index, card] of cards.entries()) {
+      await page.waitForTimeout(DETAIL_DELAY_MS);
+      const response = await page.context().request.get(card.url, { timeout: 30_000 }).catch(() => null);
       if (!response?.ok()) continue;
-      const detail = await readDetail(await response.text());
-      const day = Number(detail.day);
-      const month = MONTHS[(detail.month || '').toUpperCase().slice(0, 3)];
-      if (!detail.title || !Number.isInteger(day) || day < 1 || day > 31 || !month) continue;
-
-      const imageUrl = card.imageUrl || detail.imageUrl;
-      const year = inferMalandarYear(day, month, imageUrl, now);
-      events.push({
-        sourceUrl: source.base_url,
-        sourceEventUrl: card.url,
-        sourceEventId: card.url,
-        title: detail.title,
-        dateText: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year} ${detail.time || ''}`.trim(),
-        venueName: source.name,
-        city: source.city || undefined,
-        artistNames: billArtistNames(detail.title),
-        imageUrl,
-        rawPayload: { ...detail, inferredYear: year },
-      });
+      const event = malandarEvent(card, parseMalandarDetail(await response.text()), years[index], source);
+      if (event) events.push(event);
     }
     return withTitleArtists(events);
   },

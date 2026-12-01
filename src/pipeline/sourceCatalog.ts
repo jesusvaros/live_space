@@ -218,8 +218,9 @@ export const seedSources: SeedSource[] = [
   }),
   // Sevilla local scene (agent), reviewed 2026-10-27: public agenda on the
   // venue's own site and robots.txt allows it. Malandar's pages never print
-  // the year (inferred from the poster upload folder), so it is not marked
-  // as structured data.
+  // the year: its listing only shows nights to come, in date order, so the
+  // year is the next occurrence (as with Freedonia) and it counts as
+  // structured data since 2026-12-01 (its concerts sat in review until then).
   source('Fun Club', 'https://funclubsevilla.com/agenda/', 'Sevilla', 'https://funclubsevilla.com/', {
     parserKey: 'tribe-events-api',
     ready: true,
@@ -237,6 +238,7 @@ export const seedSources: SeedSource[] = [
     parserKey: 'malandar-agenda',
     ready: true,
     reviewedAt: LOCAL_SCENE_REVIEW,
+    structuredDataVerified: true,
   }),
   source('Sala Pandora', 'https://pandorasevilla.com/agenda_category/conciertos/', 'Sevilla', 'https://pandorasevilla.com/', {
     parserKey: 'rollercoaster-agenda',
