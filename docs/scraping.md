@@ -94,9 +94,20 @@ Sevilla se abrió el mismo día con Fun Club (API de The Events Calendar, con
 los carteles «A + B» separados por artista), Sala Custom (`sala-custom-agenda`,
 una cabecera por año), Pandora y Supra Music Hall (`rollercoaster-agenda`,
 categoría «conciertos» y una ficha por noche con hora y artistas) y Sala
-Malandar (`malandar-agenda`). Malandar nunca publica el año: se deduce de la
-carpeta de subida del cartel, así que no cuenta como dato estructurado y sus
-conciertos esperan revisión. Sala Even se descartó porque su agenda vive en una
+Malandar (`malandar-agenda`). Malandar nunca publica el año. Al principio se
+deducía de la carpeta de subida del cartel y la fuente no contaba como dato
+estructurado, así que sus conciertos se quedaban en revisión: del 27 de
+octubre al 1 de diciembre se capturaron 52 filas y no se publicó ninguna. Desde
+el 1 de diciembre el año sale del propio listado, que solo enseña noches por
+venir y en orden de fecha (la siguiente vez que cae ese día y mes, como en
+Freedonia; si una fecha cae meses antes que la tarjeta anterior, es del año
+siguiente), la fuente cuenta como dato estructurado y se publica sola. La
+ficha aporta hora, cartel y el enlace de entradas; fuera las noches de
+«clubbing» (sesiones DJ) y lo que no es música aunque vaya en «conciertos»
+(skate, talleres). La migración `20261201090000_sala_malandar_publish.sql`
+marca la fuente, borra las filas que esperaban revisión (la siguiente pasada
+las vuelve a capturar) e inserta la sala (Calle Torneo 43, 41002, nodo
+5655426628 de OpenStreetMap). Sala Even se descartó porque su agenda vive en una
 tienda de entradas de Woutick mezclada con sesiones de club; Teatro Central,
 porque programa sobre todo teatro y danza en una URL que cambia cada temporada.
 Obbio, Naima, La Caja Negra y Bestiario no tienen agenda en web propia (Sala X
