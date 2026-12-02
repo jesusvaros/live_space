@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IconLock, IconPlus, IconTicket, IconTrash } from '../../components/icons';
+import { IconCamera, IconDocument, IconImage, IconLock, IconPlus, IconTicket, IconTrash } from '../../components/icons';
 import { Modal } from '../../components/ui/AppPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
-import { isTicketFileOk, ticketAccept, ticketsService, type TicketFile } from '../../services/tickets.service';
+import { ticketsService, type TicketFile } from '../../services/tickets.service';
+import { isTicketFileOk, TICKET_FILE_ERROR } from './ticketFile';
+import { pickNativePhoto, ticketInput, usesNativePicker, type TicketSource } from './ticketPicker';
 
 // «Tu entrada» on an upcoming concert: keep the ticket (photo, screenshot or
 // PDF) privately and open it in one tap at the door. A ticket stub with a
@@ -138,12 +140,48 @@ export const TicketStub: React.FC<{
   </div>
 );
 
+const SOURCES: { source: TicketSource; label: string; Icon: React.FC<{ size?: number }> }[] = [
+  { source: 'camera', label: 'Hacer foto', Icon: IconCamera },
+  { source: 'gallery', label: 'Captura o foto de la galería', Icon: IconImage },
+  { source: 'pdf', label: 'PDF', Icon: IconDocument },
+];
+
+/** Where the ticket comes from: camera, a screenshot/photo in the gallery, or a PDF. */
+export const TicketSourceSheet: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  onChoose: (source: TicketSource) => void;
+}> = ({ isOpen, onClose, onChoose }) => (
+  <Modal isOpen={isOpen} onDidDismiss={onClose} initialBreakpoint={0.4} title="Guarda tu entrada">
+    <div className="flex flex-col gap-2 p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
+      <p className="px-1 pb-1 text-[15px] font-bold text-app-ink">Guarda tu entrada</p>
+      {SOURCES.map(({ source, label, Icon }) => (
+        <button
+          key={source}
+          type="button"
+          onClick={() => onChoose(source)}
+          className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-app-line bg-app-surface px-4 text-left text-[15px] font-semibold text-app-ink"
+        >
+          <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10">
+            <Icon size={18} />
+          </span>
+          {label}
+        </button>
+      ))}
+      <p className="flex items-center gap-1 px-1 pt-1 text-[12px] text-white/55">
+        <IconLock size={12} /> Solo la ves tú
+      </p>
+    </div>
+  </Modal>
+);
+
 const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className = '' }) => {
   const { user } = useAuth();
   const [files, setFiles] = useState<TicketFile[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const input = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -163,7 +201,7 @@ const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className =
   const pick = async (file: File | undefined) => {
     if (!file) return;
     if (!isTicketFileOk(file)) {
-      setError('Sube una foto o un PDF de menos de 10 MB.');
+      setError(TICKET_FILE_ERROR);
       return;
     }
     setBusy(true);
@@ -176,6 +214,27 @@ const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className =
     } finally {
       setBusy(false);
       if (input.current) input.current.value = '';
+    }
+  };
+
+  const choose = async (source: TicketSource) => {
+    setChoosing(false);
+    setError(null);
+    if (source === 'pdf' || !usesNativePicker(source)) {
+      // Same tap as the choice, so the browser still lets the input open.
+      const field = input.current;
+      if (!field) return;
+      const { accept, capture } = ticketInput(source);
+      field.accept = accept;
+      if (capture) field.setAttribute('capture', capture);
+      else field.removeAttribute('capture');
+      field.click();
+      return;
+    }
+    try {
+      await pick((await pickNativePhoto(source)) ?? undefined);
+    } catch {
+      setError('No se ha podido abrir la cámara o la galería.');
     }
   };
 
@@ -194,15 +253,16 @@ const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className =
 
   return (
     <div className={className}>
-      <input ref={input} type="file" accept={ticketAccept} className="hidden" onChange={event => pick(event.target.files?.[0])} />
+      <input ref={input} type="file" accept="application/pdf" className="hidden" onChange={event => pick(event.target.files?.[0])} />
       <TicketStub
         has={has}
         busy={busy}
         eventName={eventName}
-        onMain={() => (has ? setOpen(true) : input.current?.click())}
-        onAdd={() => input.current?.click()}
+        onMain={() => (has ? setOpen(true) : setChoosing(true))}
+        onAdd={() => setChoosing(true)}
       />
       {error ? <p className="mt-1.5 text-[13px] text-rose-400">{error}</p> : null}
+      <TicketSourceSheet isOpen={choosing} onClose={() => setChoosing(false)} onChoose={source => void choose(source)} />
       <TicketViewer files={files} isOpen={open} onClose={() => setOpen(false)} onRemove={remove} />
     </div>
   );

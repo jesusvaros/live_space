@@ -305,6 +305,14 @@ export const IconCamera: React.FC<IconProps> = ({ className, size = 20 }) => (
   </svg>
 );
 
+export const IconImage: React.FC<IconProps> = ({ className, size = 20 }) => (
+  <svg {...baseProps(size)} className={className}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="9" cy="9.5" r="1.5" />
+    <path d="M21 16l-5-5-9 9" />
+  </svg>
+);
+
 export const IconLock: React.FC<IconProps> = ({ className, size = 20 }) => (
   <svg {...baseProps(size)} className={className}>
     <rect x="5" y="11" width="14" height="10" rx="2" />
