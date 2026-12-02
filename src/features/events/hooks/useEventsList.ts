@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { EventListItem } from '../types';
 import { useQuery } from '../../../shared/hooks/useQuery';
 import { fetchQuery, getQuerySnapshot, serializeQueryKey } from '../../../lib/queryClient';
@@ -6,6 +6,7 @@ import {
   fetchInicioPersonal,
   fetchInicioPublic,
   fetchUpcomingCities,
+  forgetSharedLoad,
   inicioPersonalLoadKey,
   inicioPublicLoadKey,
   pendingSharedLoad,
@@ -22,6 +23,7 @@ import { isFollowingLocation, readStoredCity } from '../../agenda/agendaPrefs';
 import { DEFAULT_CITY } from '../../agenda/homeCity';
 import { inicioWindow } from '../inicioWindow';
 import { queryPending } from '../homeLoading';
+import { attendanceStoreVersion, subscribeAttendance, withLocalAttendance } from '../attendanceSync';
 
 const EMPTY_EVENTS: EventListItem[] = [];
 const EMPTY_CITIES: UpcomingCity[] = [];
@@ -184,7 +186,10 @@ export const inicioPersonalQuery = (userId: string | null, range: InicioRange = 
  */
 export const refreshInicioPersonal = (userId: string | null) => {
   if (!userId) return Promise.resolve(undefined);
-  const query = inicioPersonalQuery(userId);
+  const range = inicioWindow();
+  const query = inicioPersonalQuery(userId, range);
+  // A request already running may predate the change: start a new one.
+  forgetSharedLoad(inicioPersonalLoadKey({ userId, ...range }));
   return fetchQuery<InicioPersonal>(query.key, query.fn, { ...query.options, force: true }).catch(() => undefined);
 };
 
@@ -212,9 +217,15 @@ export const useInicioPersonal = () => {
   const [range] = useState(() => inicioWindow());
   const query = useMemo(() => inicioPersonalQuery(userId, range), [range, userId]);
   const result = useQuery<InicioPersonal>(query.key, query.fn, { ...query.options, enabled: Boolean(userId) });
+  // A «Voy» just changed on this device wins over a bundle read before it.
+  const localVersion = useSyncExternalStore(subscribeAttendance, attendanceStoreVersion);
+  const personal = useMemo(
+    () => (userId && result.data ? withLocalAttendance(result.data) : undefined),
+    [localVersion, result.data, userId],
+  );
   return {
     userId,
-    personal: userId ? result.data : undefined,
+    personal,
     status: result.status,
     loading: Boolean(userId) && result.loading,
     refetch: () => refreshInicioPersonal(userId),
