@@ -30,6 +30,7 @@ const PERSIST_POLICIES: Array<[prefix: string, policy: PersistPolicy]> = [
   ['artist:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
   ['venue:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
   ['past:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
+  ['person:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
 ];
 
 const policyOf = (key: string) => PERSIST_POLICIES.find(([prefix]) => key.startsWith(prefix))?.[1];
@@ -94,3 +95,5 @@ export const forgetViewerSnapshots = () => {
 export const eventCacheKey = (id: string) => `event:${id}`;
 export const artistCacheKey = (id: string) => `artist:${id}`;
 export const venueCacheKey = (id: string) => `venue:${id}`;
+/** Someone's profile page as this viewer sees it (follow relation, their «Voy»). */
+export const personCacheKey = (viewerId: string | null, id: string) => `person:${viewerId ?? 'anon'}:${id}`;

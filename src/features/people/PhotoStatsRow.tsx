@@ -2,22 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { compactCount, photographersService, type PhotoStats } from './photographers.service';
 
 // Under a person's name: followers, photos, ♥ received and concerts. Only the
-// ones above zero, so a new profile is not a row of zeros.
-const PhotoStatsRow: React.FC<{ profileId: string; className?: string }> = ({ profileId, className = '' }) => {
-  const [stats, setStats] = useState<PhotoStats | null>(null);
+// ones above zero, so a new profile is not a row of zeros. `stats`: already
+// read with the rest of the page (get_profile_page); then it does not ask.
+const PhotoStatsRow: React.FC<{ profileId: string; className?: string; stats?: PhotoStats | null }> = ({
+  profileId,
+  className = '',
+  stats: given,
+}) => {
+  const [loaded, setLoaded] = useState<PhotoStats | null>(null);
+  const hasGiven = Boolean(given);
+  const stats = given ?? loaded;
 
   useEffect(() => {
+    if (hasGiven) return undefined;
     let cancelled = false;
     photographersService
       .stats(profileId)
       .then(next => {
-        if (!cancelled) setStats(next);
+        if (!cancelled) setLoaded(next);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [profileId]);
+  }, [profileId, hasGiven]);
 
   if (!stats) return null;
   const items = [
