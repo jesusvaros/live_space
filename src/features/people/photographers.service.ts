@@ -7,13 +7,21 @@ export type PhotoStats = { followers: number; photos: number; likes: number; con
 
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : Number(value) || 0);
 
+/** A get_profile_photo_stats row → PhotoStats. */
+export const mapPhotoStats = (row: Record<string, unknown>): PhotoStats => ({
+  followers: num(row.followers),
+  photos: num(row.photos),
+  likes: num(row.likes),
+  concerts: num(row.concerts),
+});
+
 export const photographersService = {
   async stats(profileId: string): Promise<PhotoStats | null> {
     const { data, error } = await supabase.rpc('get_profile_photo_stats', { p_profile_id: profileId });
     if (error) throw error;
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) return null;
-    return { followers: num(row.followers), photos: num(row.photos), likes: num(row.likes), concerts: num(row.concerts) };
+    return mapPhotoStats(row);
   },
 };
 
