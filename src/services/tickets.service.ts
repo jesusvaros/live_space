@@ -2,6 +2,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../api';
 import { markFeatureUsed } from '../features/live/dockSchedule';
+import { isTicketFileOk, TICKET_EXTENSIONS, TICKET_FILE_ERROR, ticketType } from '../features/tickets/ticketFile';
 
 // «Tu entrada»: the fan's own ticket for an upcoming concert, in the private
 // «tickets» bucket (tickets/<user>/<event>/<file>). Only the owner can read it
@@ -16,16 +17,7 @@ const KEEP_AFTER_START_MS = 12 * 60 * 60 * 1000;
 export type TicketFile = { path: string; isPdf: boolean };
 export type TicketEvent = { id: string; name: string; startsAt: string };
 
-const EXTENSIONS: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/heic': 'heic',
-  'application/pdf': 'pdf',
-};
-
-export const ticketAccept = Object.keys(EXTENSIONS).join(',');
-export const isTicketFileOk = (file: Pick<File, 'type' | 'size'>) => Boolean(EXTENSIONS[file.type]) && file.size <= 10 * 1024 * 1024;
+export { isTicketFileOk } from '../features/tickets/ticketFile';
 
 const openCache = async () => {
   try {
@@ -50,10 +42,11 @@ export const ticketsService = {
   },
 
   async upload(userId: string, eventId: string, file: File): Promise<TicketFile> {
-    if (!isTicketFileOk(file)) throw new Error('Sube una foto o un PDF de menos de 10 MB.');
-    const extension = EXTENSIONS[file.type];
+    const type = ticketType(file);
+    if (!type || !isTicketFileOk(file)) throw new Error(TICKET_FILE_ERROR);
+    const extension = TICKET_EXTENSIONS[type];
     const path = `${userId}/${eventId}/${crypto.randomUUID()}.${extension}`;
-    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: type, upsert: false });
     if (error) throw new Error('No se ha podido guardar la entrada. Prueba otra vez.');
     // From now on the dock checks for tickets on every launch.
     markFeatureUsed('tickets');
