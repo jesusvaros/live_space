@@ -625,6 +625,11 @@ export const shareInFlight = <T>(key: string, load: () => Promise<T>, windowMs =
   return promise;
 };
 
+/** The next load for this key starts its own request (after a change, a copy read before it will not do). */
+export const forgetSharedLoad = (key: string) => {
+  sharedLoads.delete(key);
+};
+
 /** The shared request running now for this key, if any. */
 export const pendingSharedLoad = <T>(key: string) => (sharedLoads.get(key)?.promise as Promise<T> | undefined) ?? null;
 

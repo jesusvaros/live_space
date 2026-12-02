@@ -27,6 +27,19 @@ export const fetchGoingCounts = async (eventIds: string[]): Promise<Map<string, 
   return new Map(eventIds.map(id => [id, cache.get(id) ?? 0]));
 };
 
+const listeners = new Set<() => void>();
+
+/**
+ * The viewer said «Voy» (+1) or took it back (−1) on this device: the count
+ * already read follows at once. One not read yet comes from the server.
+ */
+export const adjustGoingCount = (eventId: string, delta: number) => {
+  const current = cache.get(eventId);
+  if (current === undefined || !delta) return;
+  cache.set(eventId, Math.max(0, current + delta));
+  for (const listener of Array.from(listeners)) listener();
+};
+
 export const useGoingCounts = (eventIds: string[]) => {
   const key = useMemo(() => Array.from(new Set(eventIds)).sort().join(','), [eventIds]);
   const [counts, setCounts] = useState<Map<string, number>>(() => new Map());
@@ -34,13 +47,19 @@ export const useGoingCounts = (eventIds: string[]) => {
   useEffect(() => {
     if (!key) return undefined;
     let live = true;
-    fetchGoingCounts(key.split(','))
+    const ids = key.split(',');
+    fetchGoingCounts(ids)
       .then(next => {
         if (live) setCounts(next);
       })
       .catch(() => undefined);
+    const onAdjust = () => {
+      if (live && ids.every(id => cache.has(id))) setCounts(new Map(ids.map(id => [id, cache.get(id) ?? 0])));
+    };
+    listeners.add(onAdjust);
     return () => {
       live = false;
+      listeners.delete(onAdjust);
     };
   }, [key]);
 

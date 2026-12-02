@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DetailSkeleton, Modal } from '../components/ui/AppPrimitives';
 import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -29,6 +29,14 @@ import EventScheduleBanner from '../features/events/EventScheduleBanner';
 import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
 import { useEventMerchStands } from '../features/merch/useEventMerchStands';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
+import {
+  attendanceStoreVersion,
+  attendanceVersion,
+  isFreshAttendanceRead,
+  localAttendance,
+  setAttendance,
+  subscribeAttendance,
+} from '../features/events/attendanceSync';
 import EventUploadButton from '../features/events/EventUploadButton';
 import { useEventUploadBar } from '../features/events/useEventUploadBar';
 import ConcertPlayer, { type SeekRequest } from '../features/moments/ConcertPlayer';
@@ -122,8 +130,15 @@ const EventDetail: React.FC = () => {
   const [stageView, setStageView] = useState<StageView>('videos');
   const [followed, setFollowed] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
-  const [attendanceStatus, setAttendanceStatus] = useState<'going' | 'attended' | null>(null);
-  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  // The server's answer; a tap on this device (attendanceSync) shows over it.
+  const [attendanceStatus, setAttendanceStatus] = useState<'going' | 'attended' | null>(() => localAttendance(id)?.status ?? null);
+  const attendanceTick = useSyncExternalStore(subscribeAttendance, attendanceStoreVersion);
+  const localStatus = useMemo(() => localAttendance(id), [id, attendanceTick]);
+  const shownAttendance = localStatus ? localStatus.status : attendanceStatus;
+  // Kept in step, so nothing jumps back once the local answer stops winning.
+  useEffect(() => {
+    if (localStatus) setAttendanceStatus(localStatus.status);
+  }, [localStatus]);
   const [engagementError, setEngagementError] = useState('');
   // Cancelled / postponed by a manager, and whether this viewer manages it (QR).
   const [schedule, setSchedule] = useState<EventSchedule | null>(null);
@@ -184,10 +199,12 @@ const EventDetail: React.FC = () => {
 
   // Setlist, cancelled / postponed state, whether this viewer manages it and
   // their save / «Voy»: one call (get_event_page) next to the concert card.
-  // A refresh leaves the save / «Voy» alone so a tap in flight is not undone.
+  // A refresh leaves the save / «Voy» alone so a tap in flight is not undone,
+  // and a «Voy» read before the last tap never replaces it.
   const viewerId = user?.id ?? null;
   const loadPage = (withEngagement: boolean) => {
     const requestedId = id;
+    const attendanceRead = attendanceVersion(requestedId);
     return eventService
       .getEventPage(id, viewerId)
       .then(page => {
@@ -197,7 +214,7 @@ const EventDetail: React.FC = () => {
         setCanManage(page.canManage);
         if (withEngagement) {
           setFollowed(page.saved === true);
-          setAttendanceStatus(page.attendance);
+          if (isFreshAttendanceRead(requestedId, attendanceRead)) setAttendanceStatus(page.attendance);
         }
       })
       .catch(() => undefined);
@@ -207,7 +224,7 @@ const EventDetail: React.FC = () => {
     setSchedule(null);
     setCanManage(false);
     setFollowed(false);
-    setAttendanceStatus(null);
+    setAttendanceStatus(localAttendance(id)?.status ?? null);
     if (id) void loadPage(true);
   }, [id, viewerId]);
 
@@ -432,48 +449,23 @@ const EventDetail: React.FC = () => {
     }
   };
 
+  // Instant: shown now, written behind (attendanceSync). Fast taps collapse
+  // into the last one; a failed write puts the previous state back.
   const updateAttendance = async (status: 'going' | 'attended') => {
     if (!user || !event) return false;
     setEngagementError('');
-    setAttendanceLoading(true);
-    try {
-      if (attendanceStatus === status) {
-        const { error: deleteError } = await supabase
-          .from('event_attendance')
-          .delete()
-          .eq('event_id', event.id)
-          .eq('profile_id', user.id);
-        if (deleteError) throw deleteError;
-        setAttendanceStatus(null);
-        track('attendance_mark', { status: 'none', source: 'event' });
-        return true;
-      }
-
-      const { error: upsertError } = await supabase
-        .from('event_attendance')
-        .upsert(
-          {
-            event_id: event.id,
-            profile_id: user.id,
-            status,
-          },
-          { onConflict: 'event_id,profile_id' }
-        );
-      if (upsertError) throw upsertError;
-      setAttendanceStatus(status);
-      track('attendance_mark', { status, source: 'event' });
-      if (status === 'going') void enableMomentNudges(user.id);
-      return true;
-    } catch (err: any) {
-      setEngagementError(err?.message || 'No se ha podido actualizar la asistencia.');
+    const next = shownAttendance === status ? null : status;
+    const result = await setAttendance(event.id, user.id, next, { current: shownAttendance, source: 'event' });
+    if (!result.ok) {
+      const message = (result.error as { message?: string } | undefined)?.message;
+      if (currentIdRef.current === event.id) setEngagementError(message || 'No se ha podido actualizar la asistencia.');
       return false;
-    } finally {
-      setAttendanceLoading(false);
     }
+    return result.status === next;
   };
 
   // Merch is reserved by people going to the concert: «Voy» inline.
-  const markGoingForMerch = () => (attendanceStatus ? Promise.resolve(true) : updateAttendance('going'));
+  const markGoingForMerch = () => (shownAttendance ? Promise.resolve(true) : updateAttendance('going'));
 
   // Public link only: the QR upload token must never travel in a shared URL.
   const shareUrl = event ? `${window.location.origin}/event/${event.id}` : '';
@@ -487,7 +479,7 @@ const EventDetail: React.FC = () => {
   // After the concert, with something to show: the song-by-song view.
   const lived = hasStarted && (setlist.length > 0 || moments.length > 0);
   const attendanceTarget: 'going' | 'attended' = isPastEvent ? 'attended' : 'going';
-  const attendanceActive = attendanceStatus === attendanceTarget;
+  const attendanceActive = shownAttendance === attendanceTarget;
   // With something to play the page ends with the full-screen stage: nothing
   // below it, and its controls (setlist, photos, merch, «+ Subir») live in
   // the player.
@@ -575,7 +567,7 @@ const EventDetail: React.FC = () => {
       clipsBySong={clipsBySong}
       playingSongId={playingSongId}
       fallbackTitle={heroTitle}
-      attendance={attendanceStatus}
+      attendance={shownAttendance}
       onPlayClip={playClip}
       onUpload={openUpload}
       onSetlistApplied={() => void loadPage(false)}
@@ -751,7 +743,7 @@ const EventDetail: React.FC = () => {
                       startsAt={event.starts_at}
                       endsAt={event.ends_at}
                       venueName={venue?.name ?? null}
-                      attending={attendanceStatus !== null}
+                      attending={shownAttendance !== null}
                       onAttend={markGoingForMerch}
                     />
                   </div>
@@ -831,7 +823,7 @@ const EventDetail: React.FC = () => {
                   startsAt={event.starts_at}
                   endsAt={event.ends_at}
                   venueName={venue?.name ?? null}
-                  attending={attendanceStatus !== null}
+                  attending={shownAttendance !== null}
                   onAttend={markGoingForMerch}
                 />
                 </>
@@ -883,7 +875,6 @@ const EventDetail: React.FC = () => {
                     <button
                       type="button"
                       aria-pressed={attendanceActive}
-                      disabled={attendanceLoading}
                       onClick={handleAttendanceClick}
                       className={`h-[50px] shrink-0 rounded-full border px-4 text-[15px] font-semibold transition ${
                         attendanceActive
@@ -934,7 +925,7 @@ const EventDetail: React.FC = () => {
                 startsAt={event.starts_at}
                 endsAt={event.ends_at}
                 venueName={venue?.name ?? null}
-                attending={attendanceStatus !== null}
+                attending={shownAttendance !== null}
                 onAttend={markGoingForMerch}
                 initialStands={merchStands}
               />

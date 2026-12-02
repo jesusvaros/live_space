@@ -1,7 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import type { AttendanceStatus } from '../../lib/types';
-import { enableMomentNudges } from '../moments/momentNudge';
-import { track } from '../analytics/analytics';
+import { setAttendance } from './attendanceSync';
 
 // «Voy» / «Fui» for the signed-in user (event_attendance, one row per event and
 // profile, RLS: own rows only).
@@ -31,10 +30,7 @@ export const markAttendance = async (
   status: AttendanceStatus,
   source: 'suggestion' | 'qr' | 'upload' = 'suggestion',
 ) => {
-  const { error } = await supabase
-    .from('event_attendance')
-    .upsert({ event_id: eventId, profile_id: profileId, status }, { onConflict: 'event_id,profile_id' });
-  if (error) throw error;
-  track('attendance_mark', { status, source });
-  if (status === 'going') void enableMomentNudges(profileId);
+  // Through the shared store: Inicio and the concert page agree at once.
+  const result = await setAttendance(eventId, profileId, status, { source });
+  if (!result.ok) throw result.error ?? new Error('No se ha podido marcar la asistencia.');
 };
