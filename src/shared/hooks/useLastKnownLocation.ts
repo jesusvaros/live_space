@@ -29,7 +29,7 @@ export const useLastKnownLocation = () => {
         setLoading(false);
         setError('Activa la ubicación para ver conciertos cerca de ti.');
       },
-      { enableHighAccuracy: true, timeout: 5000 }
+      { enableHighAccuracy: false, timeout: 5000 }
     );
   }, []);
 

@@ -208,7 +208,7 @@ const Map: React.FC = () => {
           setLocating(false);
           if (!quiet) setLocateError('Activa la ubicación para centrar el mapa en ti.');
         },
-        { enableHighAccuracy: !quiet, timeout: 8000, maximumAge: quiet ? 10 * 60 * 1000 : 30 * 1000 }
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: quiet ? 10 * 60 * 1000 : 30 * 1000 }
       );
     },
     [mapInstance]
