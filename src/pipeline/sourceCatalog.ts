@@ -86,9 +86,12 @@ export const seedSources: SeedSource[] = [
     'https://independanceclub.com/',
     { parserKey: 'shopify-concerts', ready: true, structuredDataVerified: true }
   ),
+  // Siroco's agenda plugin prints the full date and time of every night
+  // (`<time datetime>`), so it counts as structured data since 2026-12-28.
   source('Siroco', 'https://siroco.es/agenda/', 'Madrid', 'https://siroco.es/', {
     parserKey: 'siroco-agenda',
     ready: true,
+    structuredDataVerified: true,
   }),
   source('Ochoymedio Club', 'https://ochoymedio.com/', 'Madrid', 'https://ochoymedio.com/'),
   source('Teatro Eslava', 'https://teatroeslava.com/', 'Madrid', 'https://teatroeslava.com/'),
