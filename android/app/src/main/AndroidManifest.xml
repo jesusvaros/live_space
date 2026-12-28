@@ -100,9 +100,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Map: "Usar mi ubicación" and centring on the visitor -->
+    <!-- Map: "Usar mi ubicación" and centring on the visitor. Approximate
+         location is enough to find concerts near you, so no FINE location
+         (Google Play asks for a declaration when FINE is requested). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- Gallery scan (src/media/native/gallery.ts): finds the photos and videos
