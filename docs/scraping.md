@@ -113,6 +113,21 @@ porque programa sobre todo teatro y danza en una URL que cambia cada temporada.
 Obbio, Naima, La Caja Negra y Bestiario no tienen agenda en web propia (Sala X
 y La2 sí; se añadieron el 30 de noviembre, ver abajo).
 
+Siroco (Madrid, `siroco-agenda`) cambió su agenda a mediados de noviembre de
+2026 a un plugin propio (`siroco-agenda`): tarjetas `article.sa-card` con el
+cartel, el título que enlaza a `/eventos/<slug>/`, un `<time datetime>` con
+fecha y hora locales (siempre con año) y «Sala | Tipo» (Concierto, Clubbing,
+Fast Expo…). El parser viejo buscaba `.eventos-agenda` y devolvía cero filas
+desde entonces (40 pasadas vacías, fuente `broken`); antes ya dejaba casi todo
+en revisión porque sus fechas no traían año (83 filas pendientes, ninguna
+publicada). Desde el 28 de diciembre el parser lee el HTML sin navegador,
+pide `?tipo=conciertos` (el filtro es del servidor) y sigue «Siguientes»
+(`&pagina=N`), se queda solo con el tipo «Concierto», descarta la foto de
+relleno del plugin cuando la noche no tiene cartel y quita el ciclo delante
+del artista («Inverfest presenta:», «Beta Session:»). La fuente cuenta como
+dato estructurado y la migración `20261228090000_siroco_agenda_publish.sql` la
+marca y borra las filas que esperaban revisión.
+
 El 25 de noviembre de 2026 se sumó El Bar Mutante (Alameda de Hércules) con
 `bar-mutante-agenda`. Su web responde 406 a clientes que no son un navegador;
 el scraper ya entra con navegador. Lee el calendario mensual de Events Manager
