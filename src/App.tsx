@@ -16,6 +16,7 @@ import { Spinner } from './components/ui/AppPrimitives';
 import { useAuth } from './contexts/AuthContext';
 import { useWorkspace } from './contexts/WorkspaceContext';
 import AppBackHandler from './app/AppBackHandler';
+import MomentViewerHost from './features/moments/viewer/MomentViewerHost';
 import AuthDeepLinks from './app/AuthDeepLinks';
 import { hasSeenOnboarding } from './app/onboarding';
 import { clearReturnTo, readReturnTo, rememberReturnTo, readLeavingTo } from './auth/returnTo';
@@ -305,6 +306,7 @@ const AppRoutes = () => {
       <ConcertAlertsListener />
       <PushNotifications />
       <ShareTargetListener />
+      <MomentViewerHost />
       <React.Suspense fallback={<div className="h-dvh bg-app-bg" />}>
         <Routes>
           <Route path="/welcome" element={<WelcomeRoute />} />

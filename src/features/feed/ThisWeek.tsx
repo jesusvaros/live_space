@@ -10,12 +10,14 @@ import { getEventCoverSources, getPrimaryArtistName } from '../events/utils';
 import { goingLabel, useGoingCounts } from '../events/goingCounts';
 import type { EventListItem } from '../events/types';
 import { THIS_WEEK_MAX_POSTERS, thisWeekEvents } from './thisWeekRules';
+import { eventCacheKey, readCache } from '../../data/pageCache';
+import { fromPostRow, openMomentViewer, type MomentRow } from '../moments/viewer';
 
 // «Momentos» while there are few clips: instead of a thin (or empty) feed,
 // the week's concerts as posters, with the clips there are on top. The
 // tab's name and icon stay; it becomes the clips feed once there are enough.
 
-export type ThisWeekClip = {
+export type ThisWeekClip = MomentRow & {
   id: string;
   media_type?: string | null;
   media_url?: string | null;
@@ -62,13 +64,18 @@ const ThisWeek: React.FC<ThisWeekProps> = ({ city, clips }) => {
       {clips.length > 0 ? (
         <section aria-label="Lo último del público" className="pt-5">
           <div className="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {clips.map(clip => {
+            {clips.map((clip, clipIndex) => {
               const image = clipImage(clip);
               return (
                 <button
                   key={clip.id}
                   type="button"
-                  onClick={() => navigate(`/post/${clip.id}`)}
+                  onClick={() =>
+                    openMomentViewer({
+                      // The lineup too, for the concerts already opened on this device.
+                      moments: clips.map(item => fromPostRow(item, item.event_id ? readCache<EventListItem>(eventCacheKey(item.event_id)) : null)),
+                      index: clipIndex,
+                    })}
                   aria-label={`Momento de ${clip.events?.name || 'un concierto'}`}
                   className="relative h-[132px] w-[92px] shrink-0 overflow-hidden rounded-2xl border border-app-line bg-app-surface"
                 >

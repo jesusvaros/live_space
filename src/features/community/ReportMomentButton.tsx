@@ -20,16 +20,24 @@ type ReportMomentButtonProps = {
   // "@usuario" for «Bloquear a @usuario» in the same sheet.
   authorLabel?: string;
   // 'round' sits in the full-screen viewer's action column; 'row' under a moment.
-  variant?: 'round' | 'row';
+  // 'none' draws no button: the sheet is opened from somewhere else (`open`).
+  variant?: 'round' | 'row' | 'none';
+  open?: boolean;
+  onClose?: () => void;
 };
 
 /**
  * The moment's options: report it or block its author. Renders nothing for
  * its author or signed-out users.
  */
-const ReportMomentButton: React.FC<ReportMomentButtonProps> = ({ postId, authorId, authorLabel = 'esta persona', variant = 'row' }) => {
+const ReportMomentButton: React.FC<ReportMomentButtonProps> = ({ postId, authorId, authorLabel = 'esta persona', variant = 'row', open: openProp, onClose }) => {
   const { user } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (!next) onClose?.();
+  };
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   if (!user || user.id === authorId) return null;
@@ -45,7 +53,7 @@ const ReportMomentButton: React.FC<ReportMomentButtonProps> = ({ postId, authorI
     }
   };
 
-  const trigger = variant === 'round' ? (
+  const trigger = variant === 'none' ? null : variant === 'round' ? (
     <button
       type="button"
       aria-label="Reportar o bloquear"
