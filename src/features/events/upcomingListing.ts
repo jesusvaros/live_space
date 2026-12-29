@@ -91,6 +91,10 @@ export const dateBlock = (event: EventListItem, now: Date) => {
 /** «21:30», in Madrid time like the date block. */
 export const timeLabel = (iso: string) => timeFormat.format(new Date(iso));
 
+/** A row's time: «21:30», or «Ahora» once the concert has started and is still on. */
+export const startLabel = (event: EventListItem, now: Date) =>
+  startMs(event) <= now.getTime() && isStillOn(event, now) ? 'Ahora' : timeLabel(event.starts_at);
+
 // --- Weeks -------------------------------------------------------------------
 
 export type UpcomingWeek = {
