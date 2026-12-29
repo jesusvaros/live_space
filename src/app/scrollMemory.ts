@@ -44,6 +44,9 @@ export const scrollTargetFor = ({ kind, key, pathname, state }: Arrival): number
   return 0;
 };
 
+/** The key React Router gave the entry the browser is on. */
+const historyKey = (): string => (window.history.state as { key?: string } | null)?.key ?? 'default';
+
 /** Test helper. */
 export const resetScrollMemory = () => {
   byEntry.clear();
@@ -80,6 +83,9 @@ export const useScrollMemory = (scrollerRef: React.RefObject<HTMLElement | null>
     const onScroll = () => {
       // The page shrinking while it loads is not the visitor scrolling.
       if (restoringRef.current) return;
+      // Nor is this page being put away: the address has moved on already
+      // (the router keeps the old screen up while the next one's code loads).
+      if (historyKey() !== entryRef.current.key) return;
       rememberScroll(entryRef.current.key, entryRef.current.pathname, scroller.scrollTop);
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
