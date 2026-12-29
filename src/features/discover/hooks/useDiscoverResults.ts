@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { DiscoverArtist, DiscoverTabKey, DiscoverVenue, SuggestedArtists, SuggestedSection } from '../types';
+import { DiscoverTabKey, DiscoverVenue, SuggestedArtists, SuggestedSection } from '../types';
 import { discoverService } from '../services/discover.service';
 import { StoredLocation } from '../../../shared/hooks/useStoredLocation';
 import { useQuery } from '../../../shared/hooks/useQuery';
@@ -31,51 +31,37 @@ const EMPTY_SUGGESTED_VENUES: SuggestedSection<DiscoverVenue>[] = [];
 
 type UseDiscoverResultsOptions = {
   tab: DiscoverTabKey;
-  query: string;
+  /** The search box has text: no suggestions are asked for. */
+  searching: boolean;
   location: StoredLocation | null;
 };
 
-export const useDiscoverResults = ({ tab, query, location }: UseDiscoverResultsOptions) => {
-  const isSearching = query.trim().length > 0;
+/**
+ * What Explorar shows while the search box is empty: suggested artists
+ * (Todo, Artistas) and venues (Todo, Salas). The search itself is useSearch.
+ */
+export const useDiscoverResults = ({ tab, searching, location }: UseDiscoverResultsOptions) => {
   const locationKey = locationKeyOf(location);
   const artistsSuggested = useMemo(() => suggestedArtistsQuery(location), [locationKey]);
   const venuesSuggested = useMemo(() => suggestedVenuesQuery(location), [locationKey]);
-
-  const artistsSearchQuery = useQuery<DiscoverArtist[]>(
-    ['discover:artists:search', query.trim()],
-    () => discoverService.searchArtists(query),
-    {
-      enabled: tab === 'artists' && isSearching,
-      ttlMs: 10_000,
-      initialData: [],
-    }
-  );
+  const wantsArtists = !searching && (tab === 'all' || tab === 'artists');
+  const wantsVenues = !searching && (tab === 'all' || tab === 'venues');
 
   const artistsSuggestedQuery = useQuery<SuggestedArtists>(artistsSuggested.key, artistsSuggested.fn, {
     ...artistsSuggested.options,
-    enabled: tab === 'artists' && !isSearching,
+    enabled: wantsArtists,
     initialData: EMPTY_SUGGESTED_ARTISTS,
   });
 
-  const venuesSearchQuery = useQuery<DiscoverVenue[]>(
-    ['discover:venues:search', query.trim()],
-    () => discoverService.searchVenues(query),
-    {
-      enabled: tab === 'venues' && isSearching,
-      ttlMs: 10_000,
-      initialData: [],
-    }
-  );
-
   const venuesSuggestedQuery = useQuery<SuggestedSection<DiscoverVenue>[]>(venuesSuggested.key, venuesSuggested.fn, {
     ...venuesSuggested.options,
-    enabled: tab === 'venues' && !isSearching,
+    enabled: wantsVenues,
     initialData: EMPTY_SUGGESTED_VENUES,
   });
 
   // What is on screen loads first; the other tab's suggestions follow once
   // the browser is idle, so switching to Salas paints at once.
-  const artistsReady = tab === 'artists' && !isSearching && !artistsSuggestedQuery.loading;
+  const artistsReady = !searching && tab === 'artists' && !artistsSuggestedQuery.loading;
   useEffect(() => {
     if (!artistsReady) return undefined;
     return whenIdle(() => {
@@ -83,23 +69,19 @@ export const useDiscoverResults = ({ tab, query, location }: UseDiscoverResultsO
     }, 4000);
   }, [artistsReady, venuesSuggested]);
 
-  const active = (() => {
-    if (tab === 'artists') return isSearching ? artistsSearchQuery : artistsSuggestedQuery;
-    return isSearching ? venuesSearchQuery : venuesSuggestedQuery;
-  })();
+  // «Todo» leads with artists: their request decides skeleton and retry.
+  const active = tab === 'venues' ? venuesSuggestedQuery : artistsSuggestedQuery;
+  const suggesting = wantsArtists || wantsVenues;
 
   return {
-    loading: active.loading,
+    loading: suggesting && active.loading,
     /** Nothing to show: the request failed (after its retries). */
-    failed: active.error != null,
+    failed: suggesting && active.error != null,
     /** Older results stay on screen but the refresh failed. */
-    refreshFailed: active.refreshFailed,
+    refreshFailed: suggesting && active.refreshFailed,
     retry: active.retry,
-    artists: artistsSearchQuery.data || [],
-    venues: venuesSearchQuery.data || [],
     suggestedArtistSections: artistsSuggestedQuery.data?.sections || [],
     styleShelves: artistsSuggestedQuery.data?.styles || [],
     suggestedVenueSections: venuesSuggestedQuery.data || [],
-    isSearching,
   };
 };

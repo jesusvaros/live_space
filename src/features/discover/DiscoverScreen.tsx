@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '../../components/ui/AppPrimitives';
 import { NAV_CLEARANCE } from '../../components/BottomNav';
@@ -12,6 +12,11 @@ import VenueRow from './components/VenueRow';
 import { DiscoverArtist, DiscoverTabKey, DiscoverVenue } from './types';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useDiscoverResults } from './hooks/useDiscoverResults';
+import { useSearch } from './hooks/useSearch';
+import SearchResults, { SearchSection } from './components/SearchResults';
+import type { SearchRowItem } from './components/SearchResultRow';
+import type { SearchKind } from './services/discoverSearch.service';
+import { forgetSearches, readRecentSearches, rememberSearch } from './services/recentSearches';
 import { useStoredLocation } from '../../shared/hooks/useStoredLocation';
 import { useFollowedSubjects } from '../../hooks/useFollowedSubjects';
 import { SuggestConcertCard, SuggestConcertSheet } from '../suggestions/SuggestConcert';
@@ -20,6 +25,46 @@ import { FilterSheet } from '../../components/ui/FilterPills';
 
 type RouteState = { initialTab?: DiscoverTabKey } | undefined;
 
+const KIND_OF_TAB: Record<DiscoverTabKey, SearchKind | null> = {
+  all: null,
+  artists: 'artist',
+  venues: 'venue',
+  events: 'event',
+  people: 'profile',
+};
+
+const TAB_OF_KIND: Record<SearchKind, DiscoverTabKey> = {
+  artist: 'artists',
+  venue: 'venues',
+  event: 'events',
+  profile: 'people',
+};
+
+const PLACEHOLDER: Record<DiscoverTabKey, string> = {
+  all: 'Artista, sala, concierto o persona',
+  artists: 'Busca un artista',
+  venues: 'Busca una sala',
+  events: 'Busca un concierto',
+  people: 'Busca a alguien',
+};
+
+const TAB_LABEL: Record<Exclude<DiscoverTabKey, 'all'>, string> = {
+  artists: 'artistas',
+  venues: 'salas',
+  events: 'conciertos',
+  people: 'personas',
+};
+
+const hrefOf = (item: SearchRowItem) => {
+  if (item.kind === 'artist') return `/tabs/artist/${item.id}`;
+  if (item.kind === 'venue') return `/tabs/venue/${item.id}`;
+  if (item.kind === 'event') return `/event/${item.id}`;
+  return `/profile/${item.id}`;
+};
+
+// One box searches everything: «Todo» shows the best of each kind (artists,
+// venues, concerts, people) and each pill its whole list. With the box empty:
+// what you opened last and the suggestions.
 // Styles are secondary: one «Estilo ▾» dropdown next to Artistas / Salas;
 // choosing one shows that style's artists. No style rows on the home view.
 
@@ -29,12 +74,16 @@ const DiscoverScreen: React.FC = () => {
   const storedLocation = useStoredLocation();
   const { presentToast } = useToast();
 
-  const [tab, setTab] = useState<DiscoverTabKey>('artists');
+  const [tab, setTab] = useState<DiscoverTabKey>('all');
   const [query, setQuery] = useState('');
   const [style, setStyle] = useState<string | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [stylesOpen, setStylesOpen] = useState(false);
-  const debouncedQuery = useDebouncedValue(query, 350);
+  // Short, so results follow the typing; emptying the box does not wait.
+  const debouncedQuery = useDebouncedValue(query, 200);
+  const kind = KIND_OF_TAB[tab];
+  const search = useSearch(query.trim() ? debouncedQuery : '', kind);
+  const [recents, setRecents] = useState(readRecentSearches);
 
   const { canFollow, isFollowing, isToggling, toggleFollowSubject } = useFollowedSubjects();
 
@@ -43,13 +92,18 @@ const DiscoverScreen: React.FC = () => {
     failed,
     refreshFailed,
     retry,
-    artists,
-    venues,
     suggestedArtistSections,
     suggestedVenueSections,
     styleShelves,
-    isSearching,
-  } = useDiscoverResults({ tab, query: debouncedQuery, location: storedLocation });
+  } = useDiscoverResults({ tab, searching: search.active, location: storedLocation });
+
+  const openResult = useCallback(
+    (item: SearchRowItem) => {
+      setRecents(rememberSearch(item));
+      navigate(hrefOf(item));
+    },
+    [navigate],
+  );
 
   useEffect(() => {
     if (locationState?.initialTab) {
@@ -106,21 +160,50 @@ const DiscoverScreen: React.FC = () => {
     </ul>
   );
 
+  const shelfHeading = (title: string, more: DiscoverTabKey) => (
+    <div className="mb-3 flex min-h-10 items-center justify-between gap-3">
+      <h2 className="font-display text-xl font-bold text-app-ink">{title}</h2>
+      <button type="button" onClick={() => setTab(more)} className="min-h-10 shrink-0 text-sm font-semibold text-[#c9c5bd]">
+        Ver más
+      </button>
+    </div>
+  );
+
   // «¿No encuentras un concierto?»: under an empty search and at the end of
   // the results, for a concert we do not have yet.
   const suggestCard = <SuggestConcertCard onOpen={() => setSuggestOpen(true)} />;
 
   const noResults = (
     <div className="flex flex-col gap-3">
-      <DiscoverEmptyState
-        title={`Sin resultados para "${debouncedQuery.trim()}"`}
-        description="Prueba con otra ortografía o busca por ciudad."
-        actionLabel="Borrar búsqueda"
-        onAction={() => setQuery('')}
-      />
+      {tab === 'all' ? (
+        <DiscoverEmptyState
+          title={`Sin resultados para "${search.query}"`}
+          description="Prueba con otra ortografía o busca por ciudad."
+          actionLabel="Borrar búsqueda"
+          onAction={() => setQuery('')}
+        />
+      ) : (
+        <DiscoverEmptyState
+          title={`Sin ${TAB_LABEL[tab]} para "${search.query}"`}
+          description="Puede que esté en otra pestaña."
+          actionLabel="Buscar en todo"
+          onAction={() => setTab('all')}
+        />
+      )}
       {suggestCard}
     </div>
   );
+
+  // «Recientes»: what you opened from the search, of the tab's kind.
+  const shownRecents = kind ? recents.filter(item => item.kind === kind) : recents;
+  const recentSection = shownRecents.length > 0 ? (
+    <SearchSection
+      title="Recientes"
+      items={shownRecents}
+      onOpen={openResult}
+      action={{ label: 'Borrar', onPress: () => setRecents(forgetSearches()) }}
+    />
+  ) : null;
 
   return (
     <div className={`flex flex-col gap-3.5 px-4 pt-[calc(18px+env(safe-area-inset-top,0px))] ${NAV_CLEARANCE}`}>
@@ -128,7 +211,7 @@ const DiscoverScreen: React.FC = () => {
 
       <DiscoverSearchBar
         value={query}
-        placeholder={tab === 'artists' ? 'Busca un artista' : 'Busca una sala'}
+        placeholder={PLACEHOLDER[tab]}
         onChange={setQuery}
         onClear={() => setQuery('')}
       />
@@ -167,20 +250,67 @@ const DiscoverScreen: React.FC = () => {
         {/* Search bar, tabs and style picker never wait for the network:
             only this block shows a skeleton, keeps the last results on
             screen and offers «Reintentar» when the connection fails. */}
-        {loading && <DiscoverSkeletonList rows={tab === 'artists' ? 9 : 6} variant={tab === 'artists' ? 'grid' : 'list'} />}
+        {search.active && (
+          search.loading ? (
+            <DiscoverSkeletonList rows={5} variant="list" label="Buscando" />
+          ) : search.failed ? (
+            <DiscoverRetry empty onRetry={search.retry} />
+          ) : search.hits.length === 0 ? (
+            noResults
+          ) : (
+            <>
+              <SearchResults hits={search.hits} kind={kind} onOpen={openResult} onSeeMore={next => setTab(TAB_OF_KIND[next])} />
+              {suggestCard}
+            </>
+          )
+        )}
+
+        {!search.active && (tab === 'all' || tab === 'events' || tab === 'people') && recentSection}
+
+        {!search.active && tab === 'events' && (
+          <>
+            {recentSection ? null : (
+              <DiscoverEmptyState title="Busca un concierto" description="Por artista, sala o ciudad: «rosalía madrid» también vale." />
+            )}
+            {suggestCard}
+          </>
+        )}
+
+        {!search.active && tab === 'people' && !recentSection && (
+          <DiscoverEmptyState title="Busca a alguien" description="Por su nombre o su usuario." />
+        )}
+
+        {loading && <DiscoverSkeletonList rows={tab === 'venues' ? 6 : 9} variant={tab === 'venues' ? 'list' : 'grid'} />}
 
         {!loading && failed && <DiscoverRetry empty onRetry={() => void retry()} />}
         {!loading && !failed && refreshFailed && <DiscoverRetry empty={false} onRetry={() => void retry()} />}
 
-        {!loading && !failed && tab === 'artists' && (
-          isSearching ? (
-            artists.length === 0 ? noResults : (
+        {!search.active && !loading && !failed && tab === 'all' && (
+          <>
+            {!recentSection && suggestedArtistSections.length === 0 && suggestedVenueSections.length === 0 ? (
               <>
-                {artistGrid(artists)}
+                <DiscoverEmptyState title="Busca lo que quieras" description="Un artista, una sala, un concierto o una persona." />
                 {suggestCard}
               </>
-            )
-          ) : selectedShelf ? (
+            ) : null}
+            {/* A taste of each: the first shelf of artists and of venues. */}
+            {suggestedArtistSections.slice(0, 1).map(section => (
+              <section key={section.key}>
+                {shelfHeading(section.title, 'artists')}
+                {artistGrid(section.items.slice(0, 6))}
+              </section>
+            ))}
+            {suggestedVenueSections.slice(0, 1).map(section => (
+              <section key={section.key}>
+                {shelfHeading(section.title, 'venues')}
+                {venueList(section.items.slice(0, 4))}
+              </section>
+            ))}
+          </>
+        )}
+
+        {!search.active && !loading && !failed && tab === 'artists' && (
+          selectedShelf ? (
             <section>
               <h2 className="mb-3 font-display text-xl font-bold text-app-ink">{selectedShelf.style}</h2>
               {artistGrid(selectedShelf.items)}
@@ -202,15 +332,8 @@ const DiscoverScreen: React.FC = () => {
           )
         )}
 
-        {!loading && !failed && tab === 'venues' && (
-          isSearching ? (
-            venues.length === 0 ? noResults : (
-              <>
-                {venueList(venues)}
-                {suggestCard}
-              </>
-            )
-          ) : suggestedVenueSections.length === 0 ? (
+        {!search.active && !loading && !failed && tab === 'venues' && (
+          suggestedVenueSections.length === 0 ? (
             <DiscoverEmptyState
               title="Aún no hay salas sugeridas"
               description="Busca por nombre para encontrar una sala."
