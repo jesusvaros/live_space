@@ -195,10 +195,6 @@ const EventDetail: React.FC = () => {
   const currentIdRef = useRef(id);
   currentIdRef.current = id;
 
-  const scrollToTop = () => {
-    document.querySelector<HTMLElement>('.event-detail-content')?.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
   // Setlist, cancelled / postponed state, whether this viewer manages it and
   // their save / «Voy»: one call (get_event_page) next to the concert card.
   // A refresh leaves the save / «Voy» alone so a tap in flight is not undone,
@@ -279,7 +275,8 @@ const EventDetail: React.FC = () => {
     setSetlist([]);
     setSeekRequest(null);
     loadEvent();
-    window.setTimeout(scrollToTop, 0);
+    // Where the page opens (top for another concert, where it was left on
+    // «Volver») is app/scrollMemory's job.
   }, [id]);
 
   const artists = useMemo(

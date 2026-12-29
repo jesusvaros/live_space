@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EventListItem } from '../types';
 import { getEventCoverSources, getPrimaryArtistName } from '../utils';
@@ -25,13 +25,24 @@ const chipClass = (active: boolean) =>
     active ? 'border-app-ink bg-app-ink text-app-bg' : 'border-app-line bg-app-surface text-app-ink'
   }`;
 
+// The week chip and the weeks opened with «Ver más», kept while the app is
+// open: coming back from a concert finds the list as it was left.
+let remembered: { city: string; selected: string | null; expanded: string[] } | null = null;
+
+/** Test helper. */
+export const forgetListingView = () => {
+  remembered = null;
+};
+
 // The city's upcoming concerts by week (Monday to Sunday): a strip of week
 // chips to jump to one, then each week as one dense list where every row
 // carries its own day («VIE 5») and time. By default every week is shown.
 const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, loading, error }) => {
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<string | null>(() => (remembered?.city === city ? remembered.selected : null));
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(remembered?.city === city ? remembered.expanded : []),
+  );
 
   // «Now» moves with the data (a refresh, another city), not on every render.
   const now = useMemo(() => new Date(), [events, city]);
@@ -51,10 +62,17 @@ const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, l
   );
 
   // Another city starts again from every week, folded.
+  const shownCityRef = useRef(city);
   useEffect(() => {
+    if (shownCityRef.current === city) return;
+    shownCityRef.current = city;
     setSelected(null);
     setExpanded(new Set());
   }, [city]);
+
+  useEffect(() => {
+    remembered = { city, selected, expanded: [...expanded] };
+  }, [city, expanded, selected]);
 
   const visibleIds = useMemo(() => shownWeeks.flatMap(week => week.visible.map(event => event.id)), [shownWeeks]);
   const goingCounts = useGoingCounts(visibleIds);
