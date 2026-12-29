@@ -9,7 +9,8 @@ import MomentGrid from '../components/ui/MomentGrid';
 import PhotoCredit from '../components/ui/PhotoCredit';
 import ClaimProfileLink from '../components/pro/ClaimProfileLink';
 import { enableConcertAlerts } from '../features/alerts/concertAlerts';
-import { IconCheckCircle, IconEdit, IconFlag } from '../components/icons';
+import { IconCheckCircle, IconEdit, IconFlag, IconGlobe } from '../components/icons';
+import { askForAccount } from '../auth/askForAccount';
 import { useAuth } from '../contexts/AuthContext';
 import type { EventListItem } from '../features/events/types';
 import { getPrimaryArtistName } from '../features/events/utils';
@@ -122,7 +123,8 @@ const FestivalDetail: React.FC = () => {
   const toggleFollow = async () => {
     if (!festival) return;
     if (!user || !profile?.subject_id) {
-      navigate('/welcome');
+      // In a sheet over this page, saying why, like artists and venues.
+      if (!user) askForAccount(navigate, `Crea tu cuenta para seguir ${festival.name} y enterarte del cartel.`);
       return;
     }
     setFollowLoading(true);
@@ -195,8 +197,9 @@ const FestivalDetail: React.FC = () => {
                 href={festival.websiteUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[46px] items-center rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
               >
+                <IconGlobe size={17} />
                 Web
               </a>
             ) : null}

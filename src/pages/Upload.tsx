@@ -689,15 +689,16 @@ const Upload: React.FC = () => {
         </header>
 
         <section className="mx-4 mt-3.5 flex items-center gap-3 rounded-2xl border border-app-line bg-app-surface p-3">
-          <div className="relative h-[60px] w-12 shrink-0 overflow-hidden rounded-lg bg-app-bg">
-            {event ? (
-              cover ? (
+          {/* The concert's poster once there is a concert: no empty frame. */}
+          {event ? (
+            <div className="relative h-[60px] w-12 shrink-0 overflow-hidden rounded-lg bg-app-bg">
+              {cover ? (
                 <img src={cover} alt="" className="h-full w-full object-cover" />
               ) : (
                 <GeneratedPoster title={getPrimaryArtistName(event)} variant="thumb" />
-              )
-            ) : null}
-          </div>
+              )}
+            </div>
+          ) : null}
           <div className="min-w-0 flex-1">
             {detecting ? (
               <p className="flex items-center gap-2 text-sm text-white/70">
@@ -932,7 +933,9 @@ const Upload: React.FC = () => {
       </div>
       )}
 
-      {showQrWelcome ? null : (
+      {/* Nothing chosen yet: «Elegir fotos y vídeos» is the only action, no
+          «Publicar» that cannot be pressed. */}
+      {showQrWelcome || (items.length === 0 && !uploading) ? null : (
       <div className="fixed inset-x-0 bottom-0 z-[1300] border-t border-app-line bg-app-bg/95 px-4 pb-[calc(10px+env(safe-area-inset-bottom,0px))] pt-2.5 backdrop-blur-xl">
         <ReuseNotice className="mb-2" />
         <button
@@ -946,10 +949,8 @@ const Upload: React.FC = () => {
               <Spinner className="h-4 w-4" />
               Subiendo {progress.current}/{progress.total}
             </>
-          ) : items.length ? (
-            `Publicar ${items.length} ${items.length === 1 ? 'momento' : 'momentos'}`
           ) : (
-            'Publicar'
+            `Publicar ${items.length} ${items.length === 1 ? 'momento' : 'momentos'}`
           )}
         </button>
       </div>

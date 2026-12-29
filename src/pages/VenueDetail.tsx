@@ -14,7 +14,7 @@ import { getEventCoverSources, getPrimaryArtistName } from '../features/events/u
 import CoverImage from '../components/ui/CoverImage';
 import MomentsByConcert from '../features/profile/MomentsByConcert';
 import { useMomentConcertCards } from '../features/profile/useMomentConcertCards';
-import { IconCheckCircle, IconMap } from '../components/icons';
+import { IconCheckCircle, IconDirections, IconGlobe, IconMap } from '../components/icons';
 import { VenueFeedbackSummary } from '../features/community';
 import { mapVenue } from '../data/canonicalMappers';
 import { fetchEventCards, fetchPastEventCards } from '../data/eventQueries';
@@ -388,8 +388,9 @@ const VenueDetail: React.FC = () => {
                 href={directionsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[46px] items-center rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
               >
+                <IconDirections size={17} />
                 Cómo llegar
               </a>
             ) : null}
@@ -398,8 +399,9 @@ const VenueDetail: React.FC = () => {
                 href={venue.website_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[46px] items-center rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-full border border-app-line px-[18px] text-[15px] font-semibold text-app-ink"
               >
+                <IconGlobe size={17} />
                 Web
               </a>
             ) : null}
@@ -415,7 +417,10 @@ const VenueDetail: React.FC = () => {
           </div>
 
           <section className="px-4 pt-5">
-            <h2 className="mb-2.5 font-display text-xl font-bold text-app-ink">Próximos conciertos</h2>
+            {/* Nothing announced: one quiet line, no heading over an empty block. */}
+            {events.length === 0 && !eventsLoading ? null : (
+              <h2 className="mb-2.5 font-display text-xl font-bold text-app-ink">Próximos conciertos</h2>
+            )}
             {events.length === 0 && eventsLoading ? (
               <SkeletonRegion label="Cargando conciertos" className="-mr-4 flex gap-3 overflow-hidden pr-4">
                 {[0, 1, 2].map(index => (

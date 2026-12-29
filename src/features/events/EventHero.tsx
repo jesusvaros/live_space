@@ -87,11 +87,13 @@ const EventHero: React.FC<EventHeroProps> = ({ event, title, tourName, kicker, a
                   onClick={() => navigate(`/tabs/artist/${artist.id}`)}
                   className="flex w-[84px] shrink-0 flex-col items-center gap-1.5 text-center"
                 >
-                  <Avatar name={artist.name} src={artist.avatar_url} kind="artist" className="h-[76px] w-[76px] text-2xl" />
+                  {/* The mic says «artista» on every tile; text only when it
+                      adds something (you follow them). */}
+                  <Avatar name={artist.name} src={artist.avatar_url} kind="artist" badge className="h-[76px] w-[76px] text-2xl" />
                   <span className="line-clamp-2 text-[13px] font-semibold leading-tight text-app-ink">{artist.name}</span>
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-app-accent">
-                    {artist.subject_id && isFollowing(artist.subject_id) ? 'Lo sigues' : 'Artista'}
-                  </span>
+                  {artist.subject_id && isFollowing(artist.subject_id) ? (
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-app-accent">Lo sigues</span>
+                  ) : null}
                 </button>
               ))}
               {venue ? (
@@ -104,12 +106,13 @@ const EventHero: React.FC<EventHeroProps> = ({ event, title, tourName, kicker, a
                     name={venue.name}
                     src={venue.cover_image_url || (venue.photos || [])[0]}
                     kind="venue"
+                    badge
                     className="h-[76px] w-[76px] text-2xl"
                   />
                   <span className="line-clamp-2 text-[13px] font-semibold leading-tight text-app-ink">{venue.name}</span>
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#a9a59d]">
-                    {venue.city || 'Sala'}
-                  </span>
+                  {venue.city ? (
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#a9a59d]">{venue.city}</span>
+                  ) : null}
                 </button>
               ) : null}
             </div>

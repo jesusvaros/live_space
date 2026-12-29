@@ -362,7 +362,12 @@ const Profile: React.FC = () => {
     }
 
     return moments.posts.length === 0
-      ? renderEmpty('Aún no hay momentos', 'Sube lo que grabes en tu próximo concierto y aparecerá aquí.')
+      ? renderEmpty(
+          'Aún no hay momentos',
+          'Sube lo que grabes en tu próximo concierto y aparecerá aquí.',
+          // Your own empty wall: the one place the invitation to upload leads.
+          isManagementMode ? undefined : { label: 'Subir momentos', onSelect: () => navigate('/tabs/upload') },
+        )
       : <MomentsByConcert moments={moments.posts} cards={momentCards} />;
   };
 

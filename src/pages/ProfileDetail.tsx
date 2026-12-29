@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Skeleton } from '../components/ui/Skeleton';
+import { Modal } from '../components/ui/AppPrimitives';
+import DetailHeader from '../components/ui/DetailHeader';
+import { IconMore } from '../components/icons';
+import { askForAccount } from '../auth/askForAccount';
 import ProfileTabSkeleton from '../features/profile/ProfileTabSkeleton';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
+import { Profile, PostWithSetlist } from '../lib/types';
 import { friendsService, groupByEvent, type Relation } from '../services/friends.service';
 import Avatar from '../components/ui/Avatar';
 import FollowPersonButton from '../features/friends/FollowPersonButton';
@@ -25,12 +29,6 @@ import { useOwnPostPublished } from '../features/moments/livePosts';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
 
-type ProfileEvent = Event & {
-  organizer?: Profile | null;
-  venue_place?: VenuePlace | null;
-  event_artists?: { artist: Artist | null }[];
-};
-
 const NO_RELATION: Relation = { iFollow: false, followsMe: false };
 
 const ProfileDetail: React.FC = () => {
@@ -48,8 +46,9 @@ const ProfileDetail: React.FC = () => {
   // Seen before (this session or a previous one): paint it now, refresh behind.
   const [initial] = useState(() => readCache<ProfilePage>(cacheKey));
   const [profile, setProfile] = useState<Profile | null>(initial?.profile ?? null);
-  const [events, setEvents] = useState<ProfileEvent[]>((initial?.events ?? []) as ProfileEvent[]);
-  const [venuePlaces] = useState<VenuePlace[]>([]);
+  // The cards of the moments' concerts (each block's poster and name).
+  const [events, setEvents] = useState<EventListItem[]>(initial?.events ?? []);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [moments, setMoments] = useState<PostWithSetlist[]>(initial?.moments ?? []);
   const [stats, setStats] = useState<PhotoStats | null>(initial?.stats ?? null);
   const [loading, setLoading] = useState(!initial);
@@ -99,7 +98,7 @@ const ProfileDetail: React.FC = () => {
       if (currentIdRef.current !== requestedId) return;
       setProfile(page.profile);
       setMoments(page.moments);
-      setEvents(page.events as ProfileEvent[]);
+      setEvents(page.events);
       setStats(page.stats);
       setRelation(page.relation);
       // The fallback reads the relation with the account's subject: without
@@ -124,7 +123,7 @@ const ProfileDetail: React.FC = () => {
     if (cached) {
       setProfile(cached.profile);
       setMoments(cached.moments);
-      setEvents(cached.events as ProfileEvent[]);
+      setEvents(cached.events);
       setStats(cached.stats);
       setRelation(cached.relation);
       setRelationRead(true);
@@ -184,7 +183,7 @@ const ProfileDetail: React.FC = () => {
     }
   };
 
-  const eventCards = useMemo(() => new Map(events.map(event => [event.id, event as EventListItem])), [events]);
+  const eventCards = useMemo(() => new Map(events.map(event => [event.id, event])), [events]);
 
   const externalLinks = useMemo(() => {
     const links = (profile?.external_links || {}) as Record<string, string>;
@@ -193,9 +192,33 @@ const ProfileDetail: React.FC = () => {
       .filter(link => Boolean(link.value));
   }, [profile]);
 
+  const personLabel = profile ? blockTargetLabel(profile) : '';
+  const isMine = Boolean(profile && user && profile.id === user.id);
+  const nothingToShow = !isBlocked && moments.length === 0 && plans.length === 0;
+
   return (
-    <AppShell contentRef={contentRef}>
+    <AppShell headerProps={null} contentRef={contentRef}>
       <PullToRefreshIndicator {...pull} />
+      {/* Back on top, like every detail page; blocking is in «Más opciones». */}
+      <DetailHeader
+        title={profile?.display_name || profile?.username || 'Perfil'}
+        scrollRef={contentRef}
+        fallbackHref="/tabs/events"
+        actions={
+          profile && !isMine ? (
+            <button
+              type="button"
+              aria-label="Más opciones"
+              aria-haspopup="dialog"
+              onClick={() => setMenuOpen(true)}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white backdrop-blur-md"
+            >
+              <IconMore size={22} />
+            </button>
+          ) : null
+        }
+      />
+      <div className="pt-[calc(60px+env(safe-area-inset-top,0px))]">
       {loading && (
         // A person's page: round face, name, @usuario, then their moments.
         <div className="flex flex-col gap-6">
@@ -228,7 +251,7 @@ const ProfileDetail: React.FC = () => {
               {profile.username ? <p className="truncate text-sm text-white/55">@{profile.username}</p> : null}
               {relation.followsMe && !relation.iFollow ? <p className="text-[12px] text-white/45">Te sigue</p> : null}
             </div>
-            {user && profile.id !== user.id && currentUserProfile?.subject_id && profile.subject_id ? (
+            {isBlocked ? null : user && !isMine && currentUserProfile?.subject_id && profile.subject_id ? (
               <FollowPersonButton
                 mySubjectId={currentUserProfile.subject_id}
                 theirSubjectId={profile.subject_id}
@@ -239,7 +262,7 @@ const ProfileDetail: React.FC = () => {
             {!user ? (
               <button
                 type="button"
-                onClick={() => navigate('/welcome')}
+                onClick={() => askForAccount(navigate, `Crea tu cuenta para seguir a ${personLabel} y ver lo que sube.`)}
                 className="inline-flex min-h-10 items-center rounded-full bg-app-ink px-4 text-[13px] font-semibold text-app-bg"
               >
                 Seguir
@@ -247,6 +270,29 @@ const ProfileDetail: React.FC = () => {
             ) : null}
           </header>
           <PhotoStatsRow profileId={profile.id} stats={stats} className="px-4 pt-4" />
+          {profile.bio ? <p className="px-4 pt-4 text-sm text-white/70">{profile.bio}</p> : null}
+          {externalLinks.length > 0 ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-2 text-sm">
+              {externalLinks.map(link => (
+                <a
+                  key={link.key}
+                  href={link.value}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-9 max-w-full items-center truncate text-white/70 underline decoration-white/20 underline-offset-4"
+                >
+                  {link.value.replace(/^https?:\/\//, '')}
+                </a>
+              ))}
+            </div>
+          ) : null}
+
+          {isBlocked ? (
+            <div className="mx-4 mt-5 flex flex-col gap-1 rounded-2xl border border-app-line bg-app-surface p-4">
+              <p className="text-sm text-white/70">Has bloqueado a {personLabel}. No ves sus momentos y no ve los tuyos.</p>
+              <BlockUserButton profileId={profile.id} label={personLabel} />
+            </div>
+          ) : null}
 
           {plans.length ? (
             <section aria-label="Sus planes" className="px-4 pt-6">
@@ -264,120 +310,36 @@ const ProfileDetail: React.FC = () => {
             </section>
           ) : null}
 
-              <div className="flex flex-col gap-8 p-4 pb-[calc(32px+env(safe-area-inset-bottom,0px))]">
-                {isBlocked ? (
-                  <p className="rounded-2xl border border-app-line bg-app-surface p-4 text-sm text-white/70">
-                    Has bloqueado a {blockTargetLabel(profile)}. No ves sus momentos y no ve los tuyos.
-                  </p>
-                ) : null}
-                {profile.bio && <p className="text-sm text-white/70">{profile.bio}</p>}
+          {/* Their moments, one block per concert (each block opens its
+              concert): no separate list of the same concerts. */}
+          {!isBlocked && moments.length > 0 ? (
+            <section aria-label="Sus momentos" className="pt-6">
+              <p className="px-4 pb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45">Momentos</p>
+              <MomentsByConcert moments={moments} cards={eventCards} />
+            </section>
+          ) : null}
 
-                {externalLinks.length > 0 && (
-                  <section className="space-y-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-white/65">Enlaces</p>
-                    <div className="space-y-2 text-sm">
-                      {externalLinks.map(link => (
-                        <a
-                          key={link.key}
-                          href={link.value}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block text-white/70 hover:text-white"
-                        >
-                          {link.value.replace(/^https?:\/\//, '')}
-                        </a>
-                      ))}
-                    </div>
-                  </section>
-                )}
+          {nothingToShow ? (
+            <p className="px-4 pt-6 text-sm text-white/55">
+              {isMine ? 'Aún no has subido momentos.' : `${personLabel} aún no ha subido momentos.`}
+            </p>
+          ) : null}
+          <div className="h-[calc(32px+env(safe-area-inset-bottom,0px))]" />
 
-                {profile.role === 'venue' && venuePlaces.length > 0 && (
-                  <section className="space-y-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-white/65">Salas</p>
-                    <div className="space-y-6">
-                      {venuePlaces.map(venue => (
-                        <div key={venue.id} className="space-y-2">
-                          <div>
-                            <p className="font-display text-lg font-bold text-white">{venue.name}</p>
-                            <p className="text-sm text-white/70">{venue.address || venue.city}</p>
-                            {(venue.venue_type || venue.capacity) && (
-                              <p className="text-xs text-white/55">
-                                {venue.venue_type || 'Sala'}{venue.capacity ? ` · aforo ${venue.capacity}` : ''}
-                              </p>
-                            )}
-                          </div>
-                          {venue.website_url && (
-                            <a
-                              href={venue.website_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/70 hover:text-white"
-                            >
-                              {venue.website_url.replace(/^https?:\/\//, '')}
-                            </a>
-                          )}
-                          {(venue.photos || []).length > 0 && (
-                            <div className="-mx-4 flex gap-2 overflow-x-auto pb-1">
-                              {venue.photos.slice(0, 8).map((url, index) => (
-                                <div key={`${url}-${index}`} className="h-28 w-44 flex-shrink-0 overflow-hidden bg-white/5">
-                                  <img src={url} alt="Sala" className="h-full w-full object-cover" />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section className="space-y-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-white/65">Eventos</p>
-                    <p className="mt-1 text-sm text-white/55">Conciertos vinculados a este perfil.</p>
-                  </div>
-                  {events.length === 0 ? (
-                    <p className="text-sm text-white/55">Aún no hay eventos.</p>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {events.map(event => (
-                        <EventPosterTile
-                          key={event.id}
-                          event={event}
-                          className="w-full"
-                          onSelect={selected => navigate(`/event/${selected.id}`)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                {isBlocked ? null : <section className="space-y-3">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-white/65">Momentos</p>
-                    <p className="mt-1 text-sm text-white/55">Lo que ha subido, concierto a concierto.</p>
-                  </div>
-                  {moments.length === 0 ? (
-                    <p className="text-sm text-white/55">Aún no hay momentos.</p>
-                  ) : (
-                    <div className="-mx-4">
-                      <MomentsByConcert moments={moments} cards={eventCards} />
-                    </div>
-                  )}
-                </section>}
-
-                <BlockUserButton profileId={profile.id} label={blockTargetLabel(profile)} />
-
-                <button
-                  type="button"
-                  className="bg-white/10 px-4 py-3 text-sm font-semibold text-white"
-                  onClick={() => navigate(-1)}
-                >
-                  Volver
-                </button>
-              </div>
-            </>
-          )}
+          <Modal isOpen={menuOpen} onDidDismiss={() => setMenuOpen(false)} initialBreakpoint={0.35} title={`Opciones de ${personLabel}`}>
+            <div className="flex flex-col gap-2 p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
+              <p className="m-0 mb-1 truncate text-sm text-white/60">{personLabel}</p>
+              <BlockUserButton
+                profileId={profile.id}
+                label={personLabel}
+                className="flex min-h-12 items-center gap-3 rounded-2xl border border-app-line bg-app-surface px-4 text-left text-[15px] font-semibold text-app-ink disabled:opacity-50"
+                onBlocked={() => setMenuOpen(false)}
+              />
+            </div>
+          </Modal>
+        </>
+      )}
+      </div>
     </AppShell>
   );
 };

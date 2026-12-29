@@ -75,3 +75,8 @@ export const ticketLink = (
   const page = httpUrl(event.event_url);
   return page ? { url: page.toString(), seller: 'venue_page', official: false } : null;
 };
+
+// What the button says: «Comprar» only when it really leads to a seller and
+// the concert is paid. The venue's own page, or a free concert, is «Más info».
+export const ticketLinkLabel = (link: Pick<TicketLink, 'official'>, isFree: boolean | null | undefined): 'Comprar' | 'Más info' =>
+  link.official && !isFree ? 'Comprar' : 'Más info';
