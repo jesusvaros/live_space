@@ -17,9 +17,13 @@ const DiscoverSearchBar: React.FC<DiscoverSearchBarProps> = ({ value, placeholde
     <input
       type="search"
       value={value}
-      placeholder={placeholder || 'Artista o sala'}
+      placeholder={placeholder || 'Artista, sala, concierto o persona'}
+      enterKeyHint="search"
+      autoComplete="off"
+      autoCorrect="off"
+      spellCheck={false}
       onChange={event => onChange(event.target.value)}
-      className="min-w-0 flex-1 bg-transparent text-[15px] text-app-ink placeholder:text-[#8f8b84] focus:outline-none"
+      className="min-w-0 flex-1 bg-transparent text-[15px] text-app-ink placeholder:text-[#8f8b84] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
     />
     {value.trim().length > 0 && (
       <button type="button" onClick={onClear} className="shrink-0 text-xs font-semibold text-[#c9c5bd]">

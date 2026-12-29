@@ -114,6 +114,21 @@ Cada pantalla pinta primero lo que mostró la última vez y lo refresca detrás
   «Reintentar» discreto (Explorar: `DiscoverRetry`). Al volver la conexión
   (`online`) se reintenta solo. Los timeouts no son `error` en la analítica:
   van como `network_slow`, uno por consulta y arranque.
+- Buscador de Explorar (`src/features/discover/services/discoverSearch.service.ts`,
+  `hooks/useSearch.ts`): una sola petición por texto, `search_all(p_query,
+  p_limit, p_kinds)`, devuelve artistas, salas, conciertos y personas ya
+  ordenados (nombre entero > empieza por > una palabra empieza por > contiene >
+  errata), sin distinguir acentos ni mayúsculas. Es `SECURITY INVOKER`: solo
+  sale lo que la RLS ya deja leer, y además excluye perfiles privados, a ti y
+  a quien bloqueaste o te bloqueó. Los conciertos se buscan por título,
+  cartel, sala o ciudad, desde hace tres días. En el cliente: espera de 200 ms
+  al teclear, se descartan las respuestas que llegan fuera de orden, un minuto
+  de caché en memoria y, si la función aún no está desplegada, búsqueda
+  directa en las tablas (sin personas). «Todo» agrupa por tipo, primero el
+  tipo con la mejor coincidencia; cada tipo se distingue por su forma
+  (retrato cuadrado, foto ancha con chincheta, hoja de calendario, cara
+  redonda). Con la caja vacía se muestran los últimos resultados abiertos
+  (`localStorage`, solo en el dispositivo).
 - `src/data/pageCache.ts`: instantáneas de concierto, artista, sala y
   «Conciertos pasados» (7 días). Las de artista, sala y pasados llevan momentos
   de otras personas, que dependen de quién mira (bloqueos): se guardan por

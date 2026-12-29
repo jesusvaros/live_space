@@ -1,4 +1,4 @@
-export type DiscoverTabKey = 'artists' | 'venues';
+export type DiscoverTabKey = 'all' | 'artists' | 'venues' | 'events' | 'people';
 
 export type DiscoverArtist = {
   id: string;
