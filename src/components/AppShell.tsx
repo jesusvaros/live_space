@@ -1,7 +1,15 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
+import { useInRouterContext } from 'react-router-dom';
 import { Content, Page } from './ui/AppPrimitives';
 import AppHeader, { AppHeaderProps } from './AppHeader';
 import UploadProgressPill from './UploadProgressPill';
+import { SCROLL_ROOT_ATTRIBUTE, useScrollMemory } from '../app/scrollMemory';
+
+// Renders nothing: keeps the page's scroll across «Volver» and the tabs.
+const ScrollMemory: React.FC<{ scrollerRef: React.RefObject<HTMLElement | null> }> = ({ scrollerRef }) => {
+  useScrollMemory(scrollerRef);
+  return null;
+};
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -26,6 +34,17 @@ const AppShell: React.FC<AppShellProps> = ({
   hideUploadPill = false,
 }) => {
   const headerNode = headerProps ? <AppHeader {...headerProps} /> : null;
+  const inRouter = useInRouterContext();
+  // The page's own ref and the one the scroll memory reads.
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  const setScroller = useCallback(
+    (node: HTMLElement | null) => {
+      scrollerRef.current = node;
+      if (typeof contentRef === 'function') contentRef(node);
+      else if (contentRef) (contentRef as React.MutableRefObject<HTMLElement | null>).current = node;
+    },
+    [contentRef],
+  );
   const content = (
     <>
       {headerPlacement === 'inside' ? headerNode : null}
@@ -36,9 +55,15 @@ const AppShell: React.FC<AppShellProps> = ({
   return (
     <Page>
       {headerPlacement === 'outside' ? headerNode : null}
-      <Content ref={contentRef} fullscreen={contentFullscreen} className={contentClassName}>
+      <Content
+        ref={setScroller}
+        fullscreen={contentFullscreen}
+        className={contentClassName}
+        {...{ [SCROLL_ROOT_ATTRIBUTE]: '' }}
+      >
         {contentWrapperClassName === false ? content : <div className={contentWrapperClassName}>{content}</div>}
       </Content>
+      {inRouter ? <ScrollMemory scrollerRef={scrollerRef} /> : null}
       {/* Background uploads (src/media/uploadQueue.ts); renders nothing when idle.
           Kept between the round back / share buttons pages put in the top
           corners (44 px at 16 px from the edge). */}

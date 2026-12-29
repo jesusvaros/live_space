@@ -5,7 +5,7 @@ import type { EventListItem } from '../types';
 
 vi.mock('../goingCounts', () => ({ goingLabel: () => null, useGoingCounts: () => new Map() }));
 
-import CityListingSection from './CityListingSection';
+import CityListingSection, { forgetListingView } from './CityListingSection';
 import { WEEK_CAP } from '../upcomingListing';
 
 // Monday 30 November 2026, 20:00 in Madrid.
@@ -45,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
+  forgetListingView();
 });
 
 describe('Próximos conciertos', () => {
@@ -90,6 +91,29 @@ describe('Próximos conciertos', () => {
     fireEvent.click(within(strip).getByRole('button', { name: /Esta semana/ }));
     expect(rows()).toHaveLength(14);
     fireEvent.click(within(strip).getByRole('button', { name: /Todas/ }));
+    expect(rows()).toHaveLength(WEEK_CAP + 5);
+  });
+
+  it('coming back to Inicio finds the week and the opened weeks as they were left', () => {
+    const first = renderSection();
+    fireEvent.click(screen.getByRole('button', { name: /Ver más/ }));
+    expect(rows()).toHaveLength(19);
+    first.unmount();
+
+    const second = renderSection();
+    expect(rows()).toHaveLength(19);
+    fireEvent.click(within(weekStrip()).getByRole('button', { name: /La semana que viene/ }));
+    second.unmount();
+
+    const third = renderSection();
+    expect(within(weekStrip()).getByRole('button', { name: /La semana que viene/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(rows()).toHaveLength(3);
+    third.unmount();
+
+    // Another city starts from every week, folded.
+    const other = events.map(event => ({ ...event, city: 'Sevilla' })) as EventListItem[];
+    renderSection({ events: other, city: 'Sevilla' });
+    expect(within(weekStrip()).getByRole('button', { name: /Todas/ })).toHaveAttribute('aria-pressed', 'true');
     expect(rows()).toHaveLength(WEEK_CAP + 5);
   });
 

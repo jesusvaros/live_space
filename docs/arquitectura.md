@@ -32,6 +32,15 @@ Mapa, reproductor, QR y administración se cargan de forma diferida. Las página
 no consultan Supabase directamente: usan servicios tipados para que permisos,
 errores, caché e instrumentación sean consistentes.
 
+Volver y pestañas: `src/app/useGoBack.ts` lleva el historial dentro de la app
+(«Volver» va a la pantalla anterior; si se entró por un enlace o un QR, al
+destino de reserva de cada página). `src/app/scrollMemory.ts`, montado por
+`AppShell`, recuerda en memoria el scroll de cada pantalla: al volver se cae en
+la fila que se dejó, la barra inferior devuelve cada pestaña como estaba y tocar
+la pestaña en la que ya se está sube arriba. Un enlace a una pantalla nueva
+empieza siempre arriba. «Próximos conciertos» de Inicio conserva además la
+semana elegida y las semanas abiertas con «Ver más».
+
 Transporte y carga: en Android/iOS las peticiones usan el `fetch` del WebView
 (`CapacitorHttp` desactivado en `capacitor.config.ts`), así hay streaming y los
 `AbortSignal` cortan de verdad; solo las consultas oEmbed sin CORS

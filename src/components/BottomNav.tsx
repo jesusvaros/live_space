@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { resetScrollChrome, useScrollChromeCollapsed } from '../shared/hooks/useScrollChrome';
+import { TAB_LINK_STATE, scrollPageToTop } from '../app/scrollMemory';
 
 // Floating capsule like HolyCook's AsideMobile: a pill slides to the active
 // tab (transform only) and the labels fold away while scrolling down.
@@ -170,6 +171,16 @@ const BottomNav: React.FC<BottomNavProps> = ({ mainTabHref, profileTabHref }) =>
             <NavLink
               key={key}
               to={to}
+              // A tab comes back as it was left; tapping the one you are on
+              // goes to its top (app/scrollMemory).
+              state={TAB_LINK_STATE}
+              onClick={event => {
+                // The address bar, not the router's location: that one lags
+                // while the next screen's chunk loads.
+                if (window.location.pathname !== to || window.location.search) return;
+                event.preventDefault();
+                scrollPageToTop();
+              }}
               data-nav-key={key}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
