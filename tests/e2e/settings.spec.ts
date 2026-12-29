@@ -73,6 +73,9 @@ test('without the backend function the deletion offers the email request', async
 test('blocking from a profile asks first, then hides their moments', async ({ page }, info) => {
   const backend = await signInWithFakeBackend(page);
   await page.goto(`/profile/${OTHER}`);
+  // Not on the page itself: in «Más opciones».
+  await expect(page.getByRole('button', { name: 'Bloquear a @ruido' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Más opciones' }).click();
   await page.getByRole('button', { name: 'Bloquear a @ruido' }).click();
   await expect(page.getByRole('heading', { name: '¿Bloquear a @ruido?' })).toBeVisible();
   await shot(page, 'bloquear-usuario', info.project.name);

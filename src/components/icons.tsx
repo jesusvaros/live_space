@@ -319,3 +319,18 @@ export const IconLock: React.FC<IconProps> = ({ className, size = 20 }) => (
     <path d="M8 11V8a4 4 0 018 0v3" />
   </svg>
 );
+
+// A turn arrow in a diamond, like a road sign: the way to a venue.
+export const IconDirections: React.FC<IconProps> = ({ className, size = 20 }) => (
+  <svg {...baseProps(size)} className={className}>
+    <path d="M12 2.8l9.2 9.2-9.2 9.2L2.8 12z" />
+    <path d="M9 14.5v-2.3a1 1 0 0 1 1-1h5M13 9l2 2.2-2 2.2" />
+  </svg>
+);
+
+export const IconGlobe: React.FC<IconProps> = ({ className, size = 20 }) => (
+  <svg {...baseProps(size)} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+  </svg>
+);

@@ -10,7 +10,7 @@ import AppShell from '../components/AppShell';
 import { NAV_CLEARANCE } from '../components/BottomNav';
 import ShareSheet from '../components/ShareSheet';
 import UploadsSheet from '../components/UploadsSheet';
-import { IconBookmark, IconBookmarkFilled, IconCamera, IconChevronRight, IconQrCode, IconShare, IconUser } from '../components/icons';
+import { IconBookmark, IconBookmarkFilled, IconCamera, IconCheckCircle, IconChevronRight, IconInfo, IconQrCode, IconShare, IconTicket, IconUser } from '../components/icons';
 import { goingLabel, useGoingCounts } from '../features/events/goingCounts';
 import DetailHeader from '../components/ui/DetailHeader';
 import { fetchEventCardById } from '../data/eventQueries';
@@ -23,7 +23,7 @@ import { EventStatsCard, VenueFeedbackPrompt } from '../features/community';
 import { festivalService } from '../services/festival.service';
 import EventMerchSection from '../features/merch/EventMerchSection';
 import TicketSlot from '../features/tickets/TicketSlot';
-import { ticketLink } from '../features/tickets/ticketLink';
+import { ticketLink, ticketLinkLabel } from '../features/tickets/ticketLink';
 import FriendsGoingRow from '../features/friends/FriendsGoingRow';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
 import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
@@ -64,6 +64,8 @@ import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicat
 // it. Whatever sits at the bottom of the page clears both, or just the nav
 // when there is no action bar.
 const ACTION_BAR_BOTTOM = 'bottom-[calc(76px+env(safe-area-inset-bottom,0px))]';
+// «Podrás subir…» shows on the day of the concert, not weeks before.
+const UPLOAD_HINT_WINDOW_MS = 12 * 60 * 60 * 1000;
 const CLEAR_NAV = 'calc(84px + env(safe-area-inset-bottom, 0px))';
 const CLEAR_NAV_AND_BAR = 'calc(146px + env(safe-area-inset-bottom, 0px))';
 
@@ -490,6 +492,20 @@ const EventDetail: React.FC = () => {
   const uploadMode = isPastEvent || lived;
   const cancelled = scheduleState(schedule) === 'cancelled';
   const tickets = event && !isPastEvent ? ticketLink(event) : null;
+  // «Comprar» only for the seller's own link to a paid concert; the venue's
+  // page (or a free concert) is «Más info».
+  const ticketsLabel = tickets ? ticketLinkLabel(tickets, event?.is_free) : null;
+  const TicketsIcon = ticketsLabel === 'Comprar' ? IconTicket : IconInfo;
+  // Started, nothing uploaded yet: uploading leads the bar, «Voy» stays small.
+  const liveUpload = hasStarted && !uploadMode && uploadBar.visible;
+  // Saving adds nothing once you are going (it is in your agenda already);
+  // it stays to undo a save made before.
+  const showSave = !hasStarted && (followed || !attendanceActive);
+  // Close enough to the concert to say when uploading opens.
+  const uploadOpensIn =
+    eventStart && !hasStarted && eventStart.getTime() - now.getTime() <= UPLOAD_HINT_WINDOW_MS
+      ? uploadCountdown(eventStart, now, event?.timezone || 'Europe/Madrid')
+      : null;
   const showBottomBar = !cancelled && (!uploadMode || (uploadBar.visible && !stageMode));
   const bottomClearance = showBottomBar ? CLEAR_NAV_AND_BAR : CLEAR_NAV;
   const pagePadding = stageMode
@@ -729,12 +745,8 @@ const EventDetail: React.FC = () => {
                     <VenueFeedbackPrompt eventId={event.id} />
                   </div>
 
-                  <div className="flex items-center justify-between px-4 pt-5">
-                    <h2 className="font-display text-xl font-bold text-app-ink">El concierto, canción a canción</h2>
-                    <button type="button" aria-label="Compartir" className="flex h-11 w-11 items-center justify-center text-white/70" onClick={() => setShowShare(true)}>
-                      <IconShare size={19} />
-                    </button>
-                  </div>
+                  {/* Sharing lives in the top bar only. */}
+                  <h2 className="px-4 pt-5 font-display text-xl font-bold text-app-ink">El concierto, canción a canción</h2>
                   {setlistContent}
                   {engagementError && <p className="px-4 pt-3 text-sm text-rose-400">{engagementError}</p>}
                   <div className="px-4 pt-5 empty:hidden">
@@ -793,21 +805,27 @@ const EventDetail: React.FC = () => {
                     </span>
                     ¿Estuviste? Sube lo que grabaste
                   </button>
-                ) : (
-                  // Before the concert: «Subir» waits, with the time left; once it
-                  // has started it opens the uploader.
+                ) : uploadOpensIn ? (
+                  // The day of the concert: when uploading opens. A line, not
+                  // a button that cannot be pressed; once it starts the bar
+                  // below leads with «Sube lo que grabaste».
+                  <p className="flex items-center gap-2 text-[13px] text-white/55">
+                    <IconCamera size={15} className="shrink-0" />
+                    Podrás subir tus fotos y vídeos {uploadOpensIn}
+                  </p>
+                ) : hasStarted && uploadBar.alreadyUploaded ? (
+                  // Already uploaded tonight: a discreet way to add more.
                   <button
                     type="button"
-                    disabled={!hasStarted}
                     onClick={() => openUpload()}
-                    className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-app-line bg-app-surface pl-1.5 pr-4 text-sm font-semibold text-app-ink disabled:text-white/45"
+                    className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-app-line bg-app-surface pl-1.5 pr-4 text-sm font-semibold text-app-ink"
                   >
-                    <span className={`flex h-8 w-8 items-center justify-center rounded-full ${hasStarted ? 'bg-app-accent text-[#14151a]' : 'bg-app-line text-white/50'}`}>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-app-line text-app-ink">
                       <IconCamera size={16} />
                     </span>
-                    {hasStarted ? 'Subir' : `Subir · ${eventStart ? uploadCountdown(eventStart, now, event.timezone || 'Europe/Madrid') : ''}`}
+                    Subir más
                   </button>
-                )}
+                ) : null}
 
                 {goingLabel(goingCount) ? (
                   <p className="inline-flex items-center gap-1.5 self-start rounded-full border border-app-line px-3 py-1.5 font-mono text-[12px] font-semibold text-app-ink/80">
@@ -860,39 +878,53 @@ const EventDetail: React.FC = () => {
                   <EventUploadButton bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      aria-label={followed ? 'Quitar de guardados' : 'Guardar'}
-                      aria-pressed={followed}
-                      disabled={followLoading}
-                      onClick={handleFollowClick}
-                      className={`flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border transition ${
-                        followed ? 'border-app-accent bg-app-accent/15 text-app-accent' : 'border-app-line bg-app-surface text-app-ink'
-                      }`}
-                    >
-                      {followed ? <IconBookmarkFilled className="h-5 w-5" /> : <IconBookmark className="h-5 w-5" />}
-                    </button>
+                    {showSave ? (
+                      <button
+                        type="button"
+                        aria-label={followed ? 'Quitar de guardados' : 'Guardar'}
+                        aria-pressed={followed}
+                        disabled={followLoading}
+                        onClick={handleFollowClick}
+                        className={`flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border transition ${
+                          followed ? 'border-app-accent bg-app-accent/15 text-app-accent' : 'border-app-line bg-app-surface text-app-ink'
+                        }`}
+                      >
+                        {followed ? <IconBookmarkFilled className="h-5 w-5" /> : <IconBookmark className="h-5 w-5" />}
+                      </button>
+                    ) : null}
+                    {/* The one filled button of the bar: «Voy» before the
+                        concert, uploading once it has started. */}
                     <button
                       type="button"
                       aria-pressed={attendanceActive}
                       onClick={handleAttendanceClick}
-                      className={`h-[50px] shrink-0 rounded-full border px-4 text-[15px] font-semibold transition ${
+                      className={`flex h-[50px] items-center justify-center gap-1.5 rounded-full border px-4 text-[15px] font-bold transition ${
                         attendanceActive
                           ? 'border-[#25d47b] bg-[#25d47b]/[0.12] text-[#25d47b]'
-                          : 'border-app-line bg-app-surface text-app-ink'
-                      } ${tickets ? '' : 'flex-1'}`}
+                          : liveUpload
+                            ? 'border-app-line bg-app-surface text-app-ink'
+                            : 'border-app-accent bg-app-accent text-[#14151a]'
+                      } ${liveUpload ? 'shrink-0' : 'min-w-0 flex-1'}`}
                     >
+                      {attendanceActive ? <IconCheckCircle size={18} /> : null}
                       Voy
                     </button>
+                    {liveUpload ? (
+                      <EventUploadButton bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
+                    ) : null}
                     {tickets ? (
                       <a
                         href={tickets.url}
                         target="_blank"
                         rel="noopener noreferrer"
+                        aria-label={liveUpload ? ticketsLabel ?? undefined : undefined}
                         onClick={() => track('ticket_tap', { seller: tickets.seller, official: tickets.official })}
-                        className="flex h-[50px] flex-1 items-center justify-center rounded-full border border-app-line text-[15px] font-semibold text-app-ink"
+                        className={`flex h-[50px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-app-line bg-app-surface text-[15px] font-semibold text-app-ink ${
+                          liveUpload ? 'w-[50px]' : 'px-4'
+                        }`}
                       >
-                        {event.is_free ? 'Más info' : 'Comprar'}
+                        <TicketsIcon size={18} />
+                        {liveUpload ? null : ticketsLabel}
                       </a>
                     ) : null}
                   </>

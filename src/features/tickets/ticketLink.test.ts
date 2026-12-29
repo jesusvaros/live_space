@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ticketLink } from './ticketLink';
+import { ticketLink, ticketLinkLabel } from './ticketLink';
 
 describe('ticketLink', () => {
   it('uses the official ticket link and names the seller', () => {
@@ -40,5 +40,17 @@ describe('ticketLink', () => {
 
   it('treats unknown ticket sites as other', () => {
     expect(ticketLink({ ticket_url: 'https://entradas.cafelapalma.com/e/1' })?.seller).toBe('other');
+  });
+});
+
+describe('ticketLinkLabel', () => {
+  it('says «Comprar» only for a seller link to a paid concert', () => {
+    expect(ticketLinkLabel({ official: true }, false)).toBe('Comprar');
+    expect(ticketLinkLabel({ official: true }, null)).toBe('Comprar');
+  });
+
+  it('says «Más info» for the venue page and for free concerts', () => {
+    expect(ticketLinkLabel({ official: false }, false)).toBe('Más info');
+    expect(ticketLinkLabel({ official: true }, true)).toBe('Más info');
   });
 });
