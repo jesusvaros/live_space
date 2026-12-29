@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSkeleton } from '../components/ui/AppPrimitives';
-import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
@@ -10,8 +9,8 @@ import AppShell from '../components/AppShell';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
 import { EventListItem } from '../features/events/types';
-import { getEventCoverSources, getPrimaryArtistName } from '../features/events/utils';
-import CoverImage from '../components/ui/CoverImage';
+import { getPrimaryArtistName } from '../features/events/utils';
+import VenueAgenda from '../features/events/VenueAgenda';
 import MomentsByConcert from '../features/profile/MomentsByConcert';
 import { useMomentConcertCards } from '../features/profile/useMomentConcertCards';
 import { IconCheckCircle, IconDirections, IconGlobe, IconMap } from '../components/icons';
@@ -66,8 +65,7 @@ type VenueSnapshot = {
   followersCount: number;
 };
 
-// A busy venue lists months ahead: the agenda comes in pages as the visitor
-// scrolls along it.
+// A busy venue lists months ahead: the agenda comes in pages, one per «Ver más».
 const EVENTS_PAGE = 24;
 
 const startOfTodayIso = () => {
@@ -91,8 +89,6 @@ const VenueDetail: React.FC = () => {
   const [venue, setVenue] = useState<VenuePlace | null>(initial?.venue ?? null);
   const [events, setEvents] = useState<VenueEvent[]>(initial?.events ?? []);
   const [hasMoreEvents, setHasMoreEvents] = useState(initial?.hasMoreEvents ?? false);
-  const eventsScrollerRef = useRef<HTMLDivElement | null>(null);
-  const eventsEndRef = useRef<HTMLSpanElement | null>(null);
   const [moments, setMoments] = useState<PostWithSetlist[]>(initial?.moments ?? []);
   const momentCards = useMomentConcertCards(moments);
   const [loading, setLoading] = useState(!initial);
@@ -234,41 +230,29 @@ const VenueDetail: React.FC = () => {
     };
   }, [id, venueSubjectId, viewerSubjectId]);
 
-  // The next page of the agenda once the end of the row comes into view.
-  // One page at a time; a page that lands after leaving this venue is dropped.
+  // The next page of the agenda, asked for by its «Ver más». One page at a
+  // time; a page that lands after leaving this venue is dropped.
   const currentIdRef = useRef(id);
   currentIdRef.current = id;
   const loadingMoreRef = useRef(false);
-  useEffect(() => {
-    const scroller = eventsScrollerRef.current;
-    const end = eventsEndRef.current;
-    if (!id || !hasMoreEvents || !scroller || !end || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(
-      entries => {
-        if (loadingMoreRef.current || !entries.some(entry => entry.isIntersecting)) return;
-        loadingMoreRef.current = true;
-        fetchEventCards({ venueId: id, startIso: startOfTodayIso(), offset: events.length, limit: EVENTS_PAGE })
-          .then(page => {
-            if (currentIdRef.current !== id) return;
-            const seen = new Set(events.map(event => event.id));
-            const next = [...events, ...(page as VenueEvent[]).filter(event => !seen.has(event.id))];
-            const more = page.length === EVENTS_PAGE;
-            setEvents(next);
-            setHasMoreEvents(more);
-            const snapshot = readCache<VenueSnapshot>(venueCacheKey(id));
-            if (snapshot) writeCache<VenueSnapshot>(venueCacheKey(id), { ...snapshot, events: next, hasMoreEvents: more });
-          })
-          .catch(() => {
-            if (currentIdRef.current === id) setHasMoreEvents(false);
-          })
-          .finally(() => {
-            loadingMoreRef.current = false;
-          });
-      },
-      { root: scroller, rootMargin: '0px 420px 0px 0px' },
-    );
-    observer.observe(end);
-    return () => observer.disconnect();
+  const loadMoreEvents = useCallback(async () => {
+    if (!id || !hasMoreEvents || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    try {
+      const page = await fetchEventCards({ venueId: id, startIso: startOfTodayIso(), offset: events.length, limit: EVENTS_PAGE });
+      if (currentIdRef.current !== id) return;
+      const seen = new Set(events.map(event => event.id));
+      const next = [...events, ...(page as VenueEvent[]).filter(event => !seen.has(event.id))];
+      const more = page.length === EVENTS_PAGE;
+      setEvents(next);
+      setHasMoreEvents(more);
+      const snapshot = readCache<VenueSnapshot>(venueCacheKey(id));
+      if (snapshot) writeCache<VenueSnapshot>(venueCacheKey(id), { ...snapshot, events: next, hasMoreEvents: more });
+    } catch {
+      if (currentIdRef.current === id) setHasMoreEvents(false);
+    } finally {
+      loadingMoreRef.current = false;
+    }
   }, [events, hasMoreEvents, id]);
 
   // Past concerts, most recent first: read by PastConcertsSection only once it
@@ -318,12 +302,6 @@ const VenueDetail: React.FC = () => {
   }, [venue]);
 
   const venueCover = venue ? venue.cover_image_url || (venue.photos || [])[0] || null : null;
-
-  const posterDate = (iso: string) =>
-    new Date(iso)
-      .toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
-      .replace(/[.,]/g, '')
-      .toUpperCase();
 
   return (
     <AppShell headerProps={null} contentRef={contentRef}>
@@ -416,50 +394,14 @@ const VenueDetail: React.FC = () => {
             <VenueFeedbackSummary venueId={venue.id} />
           </div>
 
-          <section className="px-4 pt-5">
-            {/* Nothing announced: one quiet line, no heading over an empty block. */}
-            {events.length === 0 && !eventsLoading ? null : (
-              <h2 className="mb-2.5 font-display text-xl font-bold text-app-ink">Próximos conciertos</h2>
-            )}
-            {events.length === 0 && eventsLoading ? (
-              <SkeletonRegion label="Cargando conciertos" className="-mr-4 flex gap-3 overflow-hidden pr-4">
-                {[0, 1, 2].map(index => (
-                  <div key={index} className="w-[140px] shrink-0">
-                    <Skeleton className="h-[175px] w-[140px]" />
-                    <Skeleton className="mt-2 h-3 w-16" />
-                    <Skeleton className="mt-1.5 h-4 w-24" />
-                  </div>
-                ))}
-              </SkeletonRegion>
-            ) : events.length === 0 ? (
-              <p className="text-sm text-white/55">No hay conciertos anunciados ahora mismo.</p>
-            ) : (
-              <div ref={eventsScrollerRef} className="-mr-4 flex gap-3 overflow-x-auto pr-4">
-                {events.map(event => {
-                  const artist = getPrimaryArtistName(event as EventListItem);
-                  return (
-                    <button
-                      key={event.id}
-                      type="button"
-                      onClick={() => navigate(`/event/${event.id}`)}
-                      className="w-[140px] shrink-0 text-left text-app-ink"
-                    >
-                      <span className="relative block h-[175px] w-[140px] overflow-hidden rounded-xl bg-app-surface">
-                        <CoverImage
-                          sources={getEventCoverSources(event as EventListItem)}
-                          className="absolute inset-0 h-full w-full object-cover"
-                          fallback={<GeneratedPoster title={artist} />}
-                        />
-                      </span>
-                      <span className="mt-1.5 block font-mono text-[11px] font-semibold text-app-accent">{posterDate(event.starts_at)}</span>
-                      <span className="block truncate font-display text-[15px] font-bold">{artist}</span>
-                    </button>
-                  );
-                })}
-                {hasMoreEvents ? <span ref={eventsEndRef} aria-hidden className="w-px shrink-0" /> : null}
-              </div>
-            )}
-          </section>
+          <VenueAgenda
+            venueId={venue.id}
+            events={events as EventListItem[]}
+            hasMore={hasMoreEvents}
+            loading={eventsLoading}
+            onLoadMore={loadMoreEvents}
+            className="px-4 pt-5"
+          />
 
           <PastConcertsSection
             ownerKey={`venue:${venue.id}`}

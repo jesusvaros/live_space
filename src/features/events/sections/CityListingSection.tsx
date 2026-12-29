@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { EventListItem } from '../types';
-import { getEventCoverSources, getPrimaryArtistName } from '../utils';
-import CoverImage from '../../../components/ui/CoverImage';
-import GeneratedPoster from '../../../components/ui/GeneratedPoster';
+import { getPrimaryArtistName } from '../utils';
+import UpcomingRows, { UPCOMING_ROW_HEIGHT as ROW_HEIGHT } from '../components/UpcomingRows';
 import HomeSectionHeader from './HomeSectionHeader';
-import { IconCalendar, IconChevronDown, IconUser } from '../../../components/icons';
-import { goingLabel, useGoingCounts } from '../goingCounts';
+import { IconCalendar, IconChevronDown } from '../../../components/icons';
+import { useGoingCounts } from '../goingCounts';
 import { Skeleton, SkeletonRegion } from '../../../components/ui/Skeleton';
-import { WEEK_CAP, concertsLabel, dateBlock, groupByWeek, timeLabel, upcomingInCity } from '../upcomingListing';
+import { WEEK_CAP, concertsLabel, groupByWeek, upcomingInCity } from '../upcomingListing';
 
 type CityListingSectionProps = {
   /** The listings; only the chosen city's are shown (the city is picked at the top of Inicio). */
@@ -17,8 +15,6 @@ type CityListingSectionProps = {
   loading: boolean;
   error?: string | null;
 };
-
-const ROW_HEIGHT = 58;
 
 const chipClass = (active: boolean) =>
   `inline-flex min-h-10 shrink-0 items-center gap-1.5 border px-3 text-[13px] font-semibold transition ${
@@ -38,7 +34,6 @@ export const forgetListingView = () => {
 // chips to jump to one, then each week as one dense list where every row
 // carries its own day («VIE 5») and time. By default every week is shown.
 const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, loading, error }) => {
-  const navigate = useNavigate();
   const [selected, setSelected] = useState<string | null>(() => (remembered?.city === city ? remembered.selected : null));
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(remembered?.city === city ? remembered.expanded : []),
@@ -155,57 +150,16 @@ const CityListingSection: React.FC<CityListingSectionProps> = ({ events, city, l
                     {concertsLabel(week.events.length)}
                   </span>
                 </div>
-                <ul className="divide-y divide-app-line">
-                  {week.visible.map(event => {
+                <UpcomingRows
+                  events={week.visible}
+                  now={now}
+                  goingCounts={goingCounts}
+                  detailOf={event => {
                     const artist = getPrimaryArtistName(event);
                     const venue = event.venue_place?.name || event.address || city;
-                    const extra =
-                      event.name && !event.name.toLowerCase().includes(artist.toLowerCase()) ? ` · ${event.name}` : '';
-                    const going = goingLabel(goingCounts.get(event.id));
-                    const date = dateBlock(event, now);
-                    return (
-                      <li key={event.id}>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/event/${event.id}`)}
-                          className="flex w-full items-center gap-2.5 py-1.5 text-left transition hover:bg-app-surface"
-                          style={{ minHeight: ROW_HEIGHT }}
-                        >
-                          <span className="sr-only">{date.label}, </span>
-                          <span
-                            aria-hidden="true"
-                            className="flex h-11 w-11 shrink-0 flex-col items-center justify-center border border-app-line bg-app-surface leading-none"
-                          >
-                            <span className="font-mono text-[9px] font-semibold tracking-[0.08em] text-white/60">{date.weekday}</span>
-                            <span className="mt-0.5 font-display text-[17px] font-bold text-app-ink">{date.day}</span>
-                          </span>
-                          <span className="relative h-11 w-9 shrink-0 overflow-hidden">
-                            <CoverImage
-                              sources={getEventCoverSources(event)}
-                              className="absolute inset-0 h-full w-full object-cover"
-                              fallback={<GeneratedPoster title={artist} variant="thumb" />}
-                            />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-display text-[15px] font-bold leading-snug text-app-ink line-clamp-1">
-                              {artist}
-                            </span>
-                            <span className="mt-0.5 block text-[12px] text-[#c9c5bd] line-clamp-1">
-                              <span className="font-mono font-semibold text-app-accent">{timeLabel(event.starts_at)}</span>
-                              {` · ${venue}${extra}`}
-                            </span>
-                          </span>
-                          {going ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 border border-app-line px-1.5 py-0.5 font-mono text-[11px] font-semibold text-app-ink/80">
-                              <IconUser size={12} />
-                              {going}
-                            </span>
-                          ) : null}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                    return event.name && !event.name.toLowerCase().includes(artist.toLowerCase()) ? `${venue} · ${event.name}` : venue;
+                  }}
+                />
                 {hidden > 0 ? (
                   <button
                     type="button"

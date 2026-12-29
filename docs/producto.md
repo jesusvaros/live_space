@@ -17,6 +17,25 @@ la membresía activa.
 | Profesional | crear evento, administrar artista/sala | edición completa en móvil y escritorio |
 | Confianza | reportes, bloqueos y administración | cola, evidencia mínima, acciones auditadas |
 
+## Orden de las listas
+
+Todo lo que está por venir va por fecha, lo más cercano primero, y con el mismo
+aspecto en toda la app (`src/features/events/components/UpcomingRows.tsx`): día
+en un bloque cuadrado («HOY», «VIE 5»), cartel, quién toca y la hora. Un
+concierto que ya ha empezado y sigue en marcha dice «Ahora» en lugar de la hora.
+
+- **Inicio › Próximos conciertos**: los de la ciudad elegida, por semanas
+  («Esta semana», «La semana que viene», «8–14 dic»), con tira de semanas.
+- **Sala**: «Próximos conciertos» con las mismas filas y semanas (las seis
+  primeras fechas y «Ver más conciertos», que trae el resto por páginas),
+  después «Conciertos pasados» (el más reciente primero) y «Momentos».
+- **Artista**: próximos conciertos por fecha, después los pasados.
+- **Inicio › Lo que sigues**: artistas, salas y festivales seguidos según quién
+  toca antes, con el día de su próximo concierto bajo el nombre; quien no tiene
+  nada anunciado va al final (`src/features/events/followedOrder.ts`, sin
+  peticiones propias: usa los conciertos que Inicio ya ha cargado).
+- **Festival**: cartel por noche, escenario y hora.
+
 ## Ajustes
 
 El engranaje de Perfil abre `/ajustes`: grupos de filas con icono, título, valor

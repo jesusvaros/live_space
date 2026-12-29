@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventListItem } from './types';
-import { dateBlock, groupByWeek, isStillOn, madridDay, mondayOf, timeLabel, upcomingInCity, weekRange } from './upcomingListing';
+import { dateBlock, groupByWeek, isStillOn, madridDay, mondayOf, startLabel, timeLabel, upcomingInCity, weekRange } from './upcomingListing';
 
 // Instants written in UTC (Madrid is UTC+1 in winter, UTC+2 in summer), so the
 // tests read the same whatever zone the machine running them is in.
@@ -134,5 +134,16 @@ describe('groupByWeek', () => {
     expect(weeksOf([concert('on', utc('2026-11-29T21:30')), concert('tue', utc('2026-12-01T20:00'))], now)).toEqual([
       ['Esta semana', ['on', 'tue']],
     ]);
+  });
+});
+
+describe('startLabel', () => {
+  it('is the time until the concert starts, then «Ahora» while it is on', () => {
+    expect(startLabel(concert('tonight', utc('2026-11-30T20:30')), NOW)).toBe('21:30');
+    // Started yesterday at 23:00 and still on: «23:00» beside «HOY» would read as tonight.
+    expect(startLabel(concert('started', utc('2026-11-30T17:00')), NOW)).toBe('Ahora');
+    expect(startLabel(concert('just', NOW), NOW)).toBe('Ahora');
+    // Over (a venue's agenda keeps today's): its time again.
+    expect(startLabel(concert('over', utc('2026-11-30T11:00')), NOW)).toBe('12:00');
   });
 });

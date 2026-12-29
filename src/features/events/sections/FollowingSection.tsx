@@ -7,6 +7,7 @@ import { EventListItem } from '../types';
 import { getPrimaryArtistName } from '../utils';
 import HomeSectionHeader from './HomeSectionHeader';
 import HomeSectionSkeleton from './HomeSectionSkeleton';
+import { nextConcertById, orderByNextConcert } from '../followedOrder';
 
 type FollowingSectionProps = {
   events: EventListItem[];
@@ -68,11 +69,9 @@ const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, s
     return { upcoming: list.slice(0, MAX_NEXT), soonIds: soon };
   }, [entities, events]);
 
-  // Those with a concert this week go first.
-  const ordered = useMemo(
-    () => [...entities].sort((left, right) => Number(soonIds.has(right.id)) - Number(soonIds.has(left.id))),
-    [entities, soonIds],
-  );
+  // Whoever plays next goes first, each with the day under the name.
+  const nextById = useMemo(() => nextConcertById(entities, events, Date.now()), [entities, events]);
+  const ordered = useMemo(() => orderByNextConcert(entities, nextById), [entities, nextById]);
 
   if (loading && entities.length === 0) return <HomeSectionSkeleton variant="avatars" label="Cargando lo que sigues" />;
 
@@ -108,6 +107,13 @@ const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, s
       <div className="-mr-4 flex gap-3.5 overflow-x-auto pr-4">
         {ordered.map(entity => {
           const ringed = soonIds.has(entity.id);
+          const nextAt = nextById.get(entity.id);
+          const nextDate = nextAt === undefined ? null : new Date(nextAt);
+          const nextLabel = !nextDate
+            ? null
+            : sameDay(nextDate, today)
+              ? 'HOY'
+              : `${weekday(nextDate)} ${nextDate.getDate()}`;
           return (
             <button
               key={entity.subjectId}
@@ -121,6 +127,12 @@ const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, s
               <span className={`w-full truncate text-center text-xs font-semibold ${ringed ? '' : 'text-[#c9c5bd]'}`}>
                 {entity.name}
               </span>
+              {nextLabel ? (
+                <span className="-mt-1 font-mono text-[10px] font-semibold leading-none text-white/60">
+                  <span className="sr-only">Próximo concierto: </span>
+                  {nextLabel}
+                </span>
+              ) : null}
             </button>
           );
         })}
