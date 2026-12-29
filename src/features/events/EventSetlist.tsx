@@ -1,10 +1,10 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import SetlistAttribution from '../../components/event/SetlistAttribution';
 import GeneratedPoster from '../../components/ui/GeneratedPoster';
 import { IconPlus } from '../../components/icons';
 import type { EventSetlistEntry } from '../../lib/types';
 import type { Clip, TimelineMoment } from '../moments/concertTimeline';
+import { fromTimelineMoment, openMomentViewer } from '../moments/viewer';
 import SetlistCredit from '../setlist/SetlistCredit';
 import SetlistProposalAction from '../setlist/SetlistProposalAction';
 
@@ -138,20 +138,19 @@ type UnplacedMomentsProps = {
 
 /** «Sin hora exacta»: moments we cannot place on the timeline. */
 export const UnplacedMoments: React.FC<UnplacedMomentsProps> = ({ moments, fallbackTitle }) => {
-  const navigate = useNavigate();
   if (moments.length === 0) return null;
   return (
     <div className="px-4 pt-5">
       <h2 className="font-display text-base font-bold text-app-ink">Sin hora exacta</h2>
       <p className="mt-0.5 text-[12px] text-white/50">No sabemos cuándo se grabaron, así que no están en la línea de tiempo.</p>
       <div className="-mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {moments.map(moment => {
+        {moments.map((moment, index) => {
           const thumb = momentThumb(moment);
           return (
             <button
               key={moment.id}
               type="button"
-              onClick={() => navigate(`/post/${moment.id}`)}
+              onClick={() => openMomentViewer({ moments: moments.map(item => fromTimelineMoment(item)), index })}
               aria-label={`Ver momento de @${moment.userName || 'anónimo'}`}
               className="relative h-[92px] w-[64px] shrink-0 overflow-hidden rounded-xl border border-app-line bg-app-surface"
             >

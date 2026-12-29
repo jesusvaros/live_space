@@ -1,18 +1,18 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { fromPostRow, openMomentViewer, type MomentRow } from '../../features/moments/viewer';
 import { PostWithSetlist } from '../../lib/types';
 
 type MomentGridProps = {
-  moments: Pick<PostWithSetlist, 'id' | 'media_type' | 'media_url' | 'thumbnail_url' | 'caption'>[];
+  moments: (Pick<PostWithSetlist, 'id' | 'media_type' | 'media_url' | 'thumbnail_url' | 'caption'> & MomentRow)[];
   columns?: 3 | 4;
   limit?: number;
   // Small mono tag over each tile (the venue in the profile grid).
   label?: (index: number) => string | null | undefined;
 };
 
-// Portrait tiles of what the audience recorded; tap opens the moment.
+// Portrait tiles of what the audience recorded; tap opens the moment in the
+// viewer, the rest of the grid a swipe away.
 const MomentGrid: React.FC<MomentGridProps> = ({ moments, columns = 4, limit, label }) => {
-  const navigate = useNavigate();
   const items = typeof limit === 'number' ? moments.slice(0, limit) : moments;
   return (
     <div className={`grid gap-1 ${columns === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
@@ -23,7 +23,7 @@ const MomentGrid: React.FC<MomentGridProps> = ({ moments, columns = 4, limit, la
           <button
             key={moment.id}
             type="button"
-            onClick={() => navigate(`/post/${moment.id}`)}
+            onClick={() => openMomentViewer({ moments: items.map(item => fromPostRow(item)), index })}
             className={`relative aspect-[3/4] overflow-hidden bg-app-surface ${columns === 4 ? 'rounded-lg' : ''}`}
           >
             {still ? (

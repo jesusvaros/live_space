@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CoverImage from '../../components/ui/CoverImage';
 import GeneratedPoster from '../../components/ui/GeneratedPoster';
@@ -6,6 +6,7 @@ import VideoThumb from '../../components/ui/VideoThumb';
 import { IconChevronRight, IconPlay } from '../../components/icons';
 import { getEventCoverSources } from '../events/utils';
 import type { EventListItem } from '../events/types';
+import { fromPostRow, openMomentViewer, preloadMomentViewer } from '../moments/viewer';
 import { concertDateLabel, groupMomentsByConcert, lineupLabel, type MomentConcert, type ProfileMoment } from './profileLayout';
 
 
@@ -82,6 +83,18 @@ type MomentsByConcertProps = {
 const MomentsByConcert: React.FC<MomentsByConcertProps> = ({ moments, cards }) => {
   const navigate = useNavigate();
   const groups = useMemo(() => groupMomentsByConcert(moments, cards), [moments, cards]);
+  // The viewer swipes through them as they are laid out here: concert after
+  // concert, each in the order it happened.
+  const ordered = useMemo(() => groups.flatMap(group => group.moments), [groups]);
+  const open = (id: string) =>
+    openMomentViewer({
+      moments: ordered.map(moment => fromPostRow(moment, cards?.get(moment.event_id))),
+      index: ordered.findIndex(moment => moment.id === id),
+    });
+
+  useEffect(() => {
+    if (moments.length > 0) preloadMomentViewer();
+  }, [moments.length > 0]);
 
   return (
     <div className="flex flex-col gap-6 px-4">
@@ -97,7 +110,7 @@ const MomentsByConcert: React.FC<MomentsByConcertProps> = ({ moments, cards }) =
             <div className="-mx-4 flex snap-x scroll-px-4 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
               {group.moments.map((moment, index) => (
                 <div key={moment.id} className="w-[calc((100%-0.75rem)/3)] shrink-0 snap-start">
-                  <MomentTile moment={moment} order={index} onSelect={() => navigate(`/post/${moment.id}`)} />
+                  <MomentTile moment={moment} order={index} onSelect={() => open(moment.id)} />
                 </div>
               ))}
             </div>

@@ -4,11 +4,14 @@ import { ReportMomentButton } from '../community';
 import type { TimelineMoment } from '../moments/concertTimeline';
 import { neighbourIndexes, photoCredit, photoFullUrl, photoThumbUrl } from './photoAlbums';
 import PhotoActions, { type PhotoActionHandlers } from './PhotoActions';
+import ZoomablePhoto from './ZoomablePhoto';
 
 // Full-screen photo viewer: swipe sideways through the album (native scroll
-// snap), pinch or double-tap to zoom, drag down or X to close. Only the
-// photo on screen and its neighbours are mounted; each shows its small
-// thumbnail at once and the screen-sized copy when it arrives.
+// snap), pinch or double-tap to zoom, drag down or X to close, tap to hide
+// or show the controls. Only the photo on screen and its neighbours are
+// mounted; each shows its small thumbnail at once and the screen-sized copy
+// when it arrives. Android's back button closes it (AppBackHandler finds the
+// `data-app-overlay` marker and presses the button after it).
 
 type PhotoViewerProps = PhotoActionHandlers & {
   photos: TimelineMoment[];
@@ -22,9 +25,6 @@ type PhotoViewerProps = PhotoActionHandlers & {
   inline?: boolean;
 };
 
-const MAX_SCALE = 5;
-const DOUBLE_TAP_SCALE = 2.5;
-const DOUBLE_TAP_MS = 280;
 const DISMISS_PX = 120;
 
 const CloseIcon = () => (
@@ -33,154 +33,7 @@ const CloseIcon = () => (
   </svg>
 );
 
-type ZoomableProps = {
-  photo: TimelineMoment;
-  eager: boolean;
-  onZoomChange: (zoomed: boolean) => void;
-  onDrag: (dy: number) => void;
-  onDragEnd: (dy: number) => void;
-};
-
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-
-const ZoomablePhoto: React.FC<ZoomableProps> = ({ photo, eager, onZoomChange, onDrag, onDragEnd }) => {
-  const frameRef = useRef<HTMLDivElement | null>(null);
-  const layerRef = useRef<HTMLDivElement | null>(null);
-  const view = useRef({ scale: 1, x: 0, y: 0 });
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ dist: number; scale: number; midX: number; midY: number; x: number; y: number } | null>(null);
-  const drag = useRef<{ startX: number; startY: number; dy: number; vertical: boolean | null } | null>(null);
-  const lastTap = useRef(0);
-  const zoomedRef = useRef(false);
-  const [zoomed, setZoomed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  const apply = useCallback((next: { scale: number; x: number; y: number }) => {
-    const frame = frameRef.current;
-    const width = frame?.clientWidth ?? 0;
-    const height = frame?.clientHeight ?? 0;
-    const scale = clamp(next.scale, 1, MAX_SCALE);
-    // Never pan past the photo's frame.
-    const x = clamp(next.x, width - width * scale, 0);
-    const y = clamp(next.y, height - height * scale, 0);
-    view.current = { scale, x, y };
-    if (layerRef.current) layerRef.current.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-    const isZoomed = scale > 1.01;
-    if (zoomedRef.current !== isZoomed) {
-      zoomedRef.current = isZoomed;
-      setZoomed(isZoomed);
-      onZoomChange(isZoomed);
-    }
-  }, [onZoomChange]);
-
-  const local = (event: React.PointerEvent) => {
-    const rect = frameRef.current!.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  };
-
-  const onPointerDown = (event: React.PointerEvent) => {
-    pointers.current.set(event.pointerId, local(event));
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()];
-      gesture.current = {
-        dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
-        scale: view.current.scale,
-        midX: (a.x + b.x) / 2,
-        midY: (a.y + b.y) / 2,
-        x: view.current.x,
-        y: view.current.y,
-      };
-      drag.current = null;
-    } else if (pointers.current.size === 1) {
-      const point = local(event);
-      drag.current = { startX: point.x, startY: point.y, dy: 0, vertical: null };
-    }
-  };
-
-  const onPointerMove = (event: React.PointerEvent) => {
-    if (!pointers.current.has(event.pointerId)) return;
-    const previous = pointers.current.get(event.pointerId)!;
-    const point = local(event);
-    pointers.current.set(event.pointerId, point);
-    if (pointers.current.size === 2 && gesture.current) {
-      const [a, b] = [...pointers.current.values()];
-      const start = gesture.current;
-      const scale = clamp((start.scale * Math.hypot(a.x - b.x, a.y - b.y)) / start.dist, 1, MAX_SCALE);
-      const ratio = scale / start.scale;
-      apply({ scale, x: start.midX - (start.midX - start.x) * ratio, y: start.midY - (start.midY - start.y) * ratio });
-      return;
-    }
-    if (view.current.scale > 1.01) {
-      apply({ ...view.current, x: view.current.x + point.x - previous.x, y: view.current.y + point.y - previous.y });
-      return;
-    }
-    const current = drag.current;
-    if (!current) return;
-    const dx = point.x - current.startX;
-    const dy = point.y - current.startY;
-    if (current.vertical === null && Math.hypot(dx, dy) > 8) current.vertical = Math.abs(dy) > Math.abs(dx);
-    if (current.vertical) {
-      current.dy = Math.max(0, dy);
-      onDrag(current.dy);
-    }
-  };
-
-  const onPointerEnd = (event: React.PointerEvent) => {
-    const wasSingle = pointers.current.size === 1;
-    pointers.current.delete(event.pointerId);
-    if (pointers.current.size < 2) gesture.current = null;
-    const current = drag.current;
-    if (wasSingle && current) {
-      drag.current = null;
-      if (current.vertical) {
-        onDragEnd(current.dy);
-        return;
-      }
-      if (event.type !== 'pointerup' || current.vertical !== null) return;
-      // A tap: two in a row zoom in at that point, or back out.
-      const now = performance.now();
-      if (now - lastTap.current < DOUBLE_TAP_MS) {
-        lastTap.current = 0;
-        const point = local(event);
-        if (view.current.scale > 1.01) apply({ scale: 1, x: 0, y: 0 });
-        else apply({ scale: DOUBLE_TAP_SCALE, x: point.x - point.x * DOUBLE_TAP_SCALE, y: point.y - point.y * DOUBLE_TAP_SCALE });
-      } else {
-        lastTap.current = now;
-      }
-    }
-  };
-
-  return (
-    <div
-      ref={frameRef}
-      className="relative h-full w-full overflow-hidden"
-      style={{ touchAction: zoomed ? 'none' : 'pan-x' }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-    >
-      <div ref={layerRef} className="absolute inset-0 origin-top-left will-change-transform">
-        <img
-          src={photoThumbUrl(photo)}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-contain"
-        />
-        <img
-          src={photoFullUrl(photo)}
-          alt={`Foto de ${photoCredit(photo)}`}
-          draggable={false}
-          loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          className={`absolute inset-0 h-full w-full select-none object-contain transition-opacity duration-200 ${loaded ? 'opacity-100' : 'opacity-0'}`}
-        />
-      </div>
-    </div>
-  );
-};
 
 const PhotoViewer: React.FC<PhotoViewerProps> = ({
   photos,
@@ -195,6 +48,8 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [index, setIndex] = useState(() => clamp(startIndex, 0, Math.max(0, photos.length - 1)));
   const [zoomed, setZoomed] = useState(false);
+  const [chrome, setChrome] = useState(true);
+  const toggleChrome = useCallback(() => setChrome(shown => !shown), []);
   const photo = photos[index] ?? null;
   const currentIdRef = useRef<string | null>(photo?.id ?? null);
 
@@ -269,7 +124,11 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
 
   const mounted = new Set(neighbourIndexes(index, photos.length, 1));
 
+  // Hidden controls take no taps (visibility), yet Android's back still finds «Cerrar».
+  const hidden = chrome ? '' : 'invisible opacity-0';
   const viewer = (
+    <>
+    <span data-app-overlay hidden />
     <div className="fixed inset-0 z-[3000] bg-black" role="dialog" aria-modal="true" aria-label={albumLabel ? `Fotos: ${albumLabel}` : 'Fotos'}>
       <div ref={shellRef} className="absolute inset-0">
         <div
@@ -283,8 +142,11 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
             <div key={item.id} className="h-full w-full shrink-0 snap-center snap-always">
               {mounted.has(itemIndex) ? (
                 <ZoomablePhoto
-                  photo={item}
+                  thumbSrc={photoThumbUrl(item)}
+                  fullSrc={photoFullUrl(item)}
+                  alt={`Foto de ${photoCredit(item)}`}
                   eager={Math.abs(itemIndex - index) <= 1}
+                  onTap={toggleChrome}
                   onZoomChange={setZoomed}
                   onDrag={onDrag}
                   onDragEnd={onDragEnd}
@@ -296,7 +158,9 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
       </div>
 
       {/* Top: credit and close */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-3 bg-gradient-to-b from-black/70 to-transparent px-4 pb-8 pt-[calc(12px+env(safe-area-inset-top,0px))]">
+      <div
+        className={`absolute inset-x-0 top-0 flex items-start gap-3 bg-gradient-to-b from-black/70 to-transparent px-4 pb-8 pt-[calc(12px+env(safe-area-inset-top,0px))] pointer-events-none transition-opacity duration-150 ${hidden}`}
+      >
         <div className="min-w-0 flex-1">
           {photo ? <p className="truncate font-display text-[17px] font-bold text-white">{photoCredit(photo)}</p> : null}
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">
@@ -309,6 +173,7 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
+          data-modal-close
           className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur"
         >
           <CloseIcon />
@@ -317,7 +182,9 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
 
       {/* Bottom: actions */}
       {photo ? (
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-4 pb-[calc(14px+env(safe-area-inset-bottom,0px))] pt-10">
+        <div
+          className={`absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/75 to-transparent px-4 pb-[calc(14px+env(safe-area-inset-bottom,0px))] pt-10 transition-opacity duration-150 ${hidden}`}
+        >
           <PhotoActions photo={photo} variant="bar" {...actions} />
           <ReportMomentButton
             postId={photo.id}
@@ -328,6 +195,7 @@ const PhotoViewer: React.FC<PhotoViewerProps> = ({
         </div>
       ) : null}
     </div>
+    </>
   );
   return inline ? viewer : createPortal(viewer, document.body);
 };

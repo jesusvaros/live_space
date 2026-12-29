@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import DetailHeader from '../components/ui/DetailHeader';
 import { Spinner } from '../components/ui/AppPrimitives';
@@ -11,11 +10,14 @@ import { useBlockedUserIds } from '../features/blocks/useBlockedUsers';
 import type { TimelineMoment } from '../features/moments/concertTimeline';
 import { MOMENT_COLUMNS, toTimelineMoment } from '../features/moments/useConcertTimeline';
 import PhotoGrid from '../features/photos/PhotoGrid';
-import PhotoViewer from '../features/photos/PhotoViewer';
+import { fromTimelineMoment, openMomentViewer } from '../features/moments/viewer';
+import { eventCacheKey, readCache } from '../data/pageCache';
+import type { EventListItem } from '../features/events/types';
 import { usePhotoActions } from '../features/photos/usePhotoActions';
 
 // Perfil → «Guardadas»: the moments you saved (♥, post_likes), newest
-// first, a page at a time. Photos open in the viewer; videos in their post.
+// first, a page at a time. Any of them opens in the moment viewer, the rest
+// a swipe away.
 
 const PAGE = 30;
 
@@ -45,7 +47,6 @@ const fetchSavedPage = async (userId: string, from: number) => {
 
 const SavedPhotos: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const contentRef = useRef<HTMLElement | null>(null);
   const blocked = useBlockedUserIds();
   const [loaded, setLoaded] = useState<TimelineMoment[]>([]);
@@ -53,12 +54,9 @@ const SavedPhotos: React.FC = () => {
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [viewerAt, setViewerAt] = useState<number | null>(null);
   const items = useMemo(() => withoutBlocked(loaded, blocked, item => item.userId), [loaded, blocked]);
-  const photos = useMemo(() => items.filter(item => item.mediaType === 'image' && !item.external), [items]);
-  const { handlers } = usePhotoActions({
-    onDeleted: postId => setLoaded(previous => previous.filter(item => item.id !== postId)),
-  });
+  const onRemoved = useCallback((postId: string) => setLoaded(previous => previous.filter(item => item.id !== postId)), []);
+  const { handlers } = usePhotoActions({ onDeleted: onRemoved });
 
   const loadPage = useCallback(async (from: number) => {
     if (!user) return;
@@ -81,13 +79,16 @@ const SavedPhotos: React.FC = () => {
   }, [loadPage]);
 
   const open = (index: number) => {
-    const item = items[index];
-    if (!item) return;
-    if (item.mediaType !== 'image' || item.external) {
-      navigate(`/post/${item.id}`);
-      return;
-    }
-    setViewerAt(photos.findIndex(photo => photo.id === item.id));
+    if (!items[index]) return;
+    openMomentViewer({
+      // The concert's name and lineup for the ones already opened on this device.
+      moments: items.map(item => {
+        const eventId = item.post?.event_id;
+        return fromTimelineMoment(item, eventId ? readCache<EventListItem>(eventCacheKey(eventId)) : null);
+      }),
+      index,
+      onRemoved,
+    });
   };
 
   return (
@@ -120,26 +121,6 @@ const SavedPhotos: React.FC = () => {
         ) : null}
       </div>
 
-      {viewerAt !== null && viewerAt >= 0 ? (
-        <PhotoViewer
-          photos={photos}
-          startIndex={viewerAt}
-          albumLabel="Guardadas"
-          onClose={() => setViewerAt(null)}
-          renderExtra={photo =>
-            photo.post?.event_id ? (
-              <button
-                type="button"
-                onClick={() => navigate(`/event/${photo.post!.event_id}`)}
-                className="min-h-9 text-[13px] font-bold text-app-accent"
-              >
-                Ver concierto
-              </button>
-            ) : null}
-          {...handlers}
-          onHide={undefined}
-        />
-      ) : null}
     </AppShell>
   );
 };
