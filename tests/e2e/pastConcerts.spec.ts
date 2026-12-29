@@ -17,6 +17,19 @@ test('a venue lists its past concerts, most recent first, a page at a time (6, t
   await page.goto(`/tabs/venue/${LA_RIVIERA}`);
   await expect(page.getByRole('heading', { name: 'Próximos conciertos' })).toBeVisible();
 
+  // The agenda first: the next few dates as rows (day, poster, who, time),
+  // the rest behind «Ver más conciertos».
+  const agenda = page.getByRole('region', { name: 'Próximos conciertos' });
+  const upcoming = agenda.getByRole('listitem');
+  await expect(upcoming.first()).toBeVisible();
+  const folded = await upcoming.count();
+  expect(folded).toBeLessThanOrEqual(6);
+  const more = agenda.getByRole('button', { name: /Ver más conciertos/ });
+  if (await more.isVisible()) {
+    await more.click();
+    await expect.poll(() => upcoming.count()).toBeGreaterThan(folded);
+  }
+
   const section = page.getByTestId('past-concerts');
   await section.scrollIntoViewIfNeeded();
   await expect(section.getByRole('heading', { name: 'Conciertos pasados' })).toBeVisible();
