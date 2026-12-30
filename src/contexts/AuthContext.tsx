@@ -11,6 +11,8 @@ import { clearUserPersisted, readPersisted, setPersistViewer, writePersisted } f
 import { runBeforeSignOut } from '../lib/signOutTasks';
 import { flushAnalytics, track } from '../features/analytics/analytics';
 import { completePendingSignIn } from '../features/analytics/signInEvents';
+import { uploadFailureReason } from '../features/analytics/props';
+import { profileUpdatePayload } from './profileUpdate';
 import { useOnResume } from '../shared/hooks/useAppResume';
 
 const RESUME_REFRESH_MS = 60_000;
@@ -360,25 +362,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { error: { message: 'No has iniciado sesión' } as AuthError };
     }
 
-    const {
-      role: _role,
-      is_verified: _isVerified,
-      subject_id: _subjectId,
-      id: _id,
-      created_at: _createdAt,
-      updated_at: _updatedAt,
-      ...safeUpdates
-    } = updates;
-    const payload = {
-      id: authState.user.id,
-      ...safeUpdates,
-    };
+    const payload = profileUpdatePayload(updates);
+    const fields = Object.keys(payload);
+    if (fields.length === 0) return { error: null };
 
-    const { data, error } = await supabase
+    // A plain UPDATE of the own row: people have no INSERT on profiles (the
+    // row is created with the account), so an upsert is refused outright.
+    const result = await supabase
       .from('profiles')
-      .upsert(payload, { onConflict: 'id' })
+      .update(payload)
+      .eq('id', authState.user.id)
       .select('*')
-      .single();
+      .maybeSingle();
+    const data = result.data;
+    const error = result.error ?? (data ? null : { message: 'No se pudo guardar tu perfil', code: 'no_row' });
+
+    if (error) {
+      track('profile_update_failed', {
+        fields: fields.sort().join(','),
+        reason: !result.error ? 'no_row' : result.error.code ? uploadFailureReason(result.error) : 'network',
+      });
+    }
 
     if (!error && data) {
       const next = mapProfile(data, authState.profile?.subject_id);
