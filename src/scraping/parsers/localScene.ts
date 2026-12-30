@@ -85,8 +85,14 @@ export const billArtists = (...lines: Array<string | undefined>): string[] => {
     .flatMap((line) => {
       // Eli "Paperboy" Reed: a nickname between names keeps its words.
       const text = (line || '').replace(/\s+/g, ' ').trim().replace(/(\S)\s+["“]([^"”]+)["”]\s+(?=\S)/g, '$1 $2 ');
+      // "BEN YART + Artista invitado: Pipe Núñez": the guest is one more act,
+      // and its colon is not the one of a series in front of the bill.
+      const withGuests = text.replace(
+        /\s*[.,;(]?\s*(?:\+\s*|[-–—]\s+|(?<![\p{L}\d])(?:con|amb)\s+)?(?<![\p{L}\d])(?:(?:artistas?|bandas?|grupos?)\s+)?(?:invitad[oa]s?|teloner[oa]s?)\s*:\s*(?=\S)/giu,
+        ' + ',
+      );
       // "Bistec Music: BRAVA + …", "L'Equipe presenta: Rüdiger".
-      const withoutSeries = text.replace(/^[^:]{2,60}:\s+(?=\S)/, '');
+      const withoutSeries = withGuests.replace(/^[^:]{2,60}:\s+(?=\S)/, '');
       return withoutSeries.split(BILL_SEPARATOR);
     })
     .map((part) => part.replace(/\s+/g, ' ').trim())

@@ -4,18 +4,34 @@ import { billArtistNames, htmlToText, withTitleArtists } from './shared.js';
 
 // Sala Malandar (Sevilla) lists its "qode-event" posts in two Elementor loops
 // on /programacion/: a carousel (day, month, poster) and a list (day, month,
-// title). Both only show nights still to come, in date order. The event page
-// has the title, "FECHA: 27 FEB / HORA: 21:00" and the ticket link, never the
-// year. Like other listings without a year (Freedonia), the year is the next
-// occurrence of that day and month; because the listing is in date order, a
+// title). Both only show nights still to come; the list is in date order. The
+// carousel is a Swiper that moves its slides around once the page runs, so
+// in a browser its order means nothing: the cards are read in the order of
+// the list (a carousel slide in front of the December nights once pushed the
+// whole programme a year ahead). The event page has the title, "FECHA: 27 FEB
+// / HORA: 21:00", the ticket link and a short description, never the year.
+// Like other listings without a year (Freedonia), the year is the next
+// occurrence of that day and month; because the list is in date order, a
 // date that falls months before the previous card belongs to the year after
 // (a programme that reaches past twelve months). Only "conciertos" cards are
 // kept: "clubbing" nights are DJ sessions.
+//
+// A festival night («HypeMe! Fest nº7») names its bands only in that
+// description, so it travels with the event and the normalizer reads the
+// line-up from it (lineupFromText.ts).
 
 type SourceLike = Pick<ScrapeSource, 'base_url' | 'name' | 'city'>;
 
 export type MalandarCard = { url: string; day: number; month: number; title?: string; imageUrl?: string };
-export type MalandarDetail = { title?: string; day?: number; month?: number; time?: string; imageUrl?: string; ticketUrl?: string };
+export type MalandarDetail = {
+  title?: string;
+  day?: number;
+  month?: number;
+  time?: string;
+  imageUrl?: string;
+  ticketUrl?: string;
+  description?: string;
+};
 
 const DETAIL_DELAY_MS = 1_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,9 +58,13 @@ const dayMonth = (dayText: string | undefined, monthText: string | undefined) =>
 // Concert cards of both loops, merged by event page, in listing order.
 export const parseMalandarListing = (html: string): MalandarCard[] => {
   const cards = new Map<string, MalandarCard>();
+  const openTagOf = (chunk: string) => chunk.match(/^<div\b[^>]*>/)?.[0] ?? '';
+  const isSlide = (chunk: string) => /\bswiper-slide\b/.test(openTagOf(chunk));
   const chunks = html.split(/(?=<div\b[^>]*data-elementor-type="loop-item")/).slice(1);
-  for (const chunk of chunks) {
-    const openTag = chunk.match(/^<div\b[^>]*>/)?.[0] ?? '';
+  // The list first, in its date order; the carousel only adds the posters.
+  const ordered = [...chunks.filter((chunk) => !isSlide(chunk)), ...chunks.filter(isSlide)];
+  for (const chunk of ordered) {
+    const openTag = openTagOf(chunk);
     if (!/\bqode-event-type-conciertos\b/.test(openTag)) continue;
     const url = chunk.match(/href="(https?:\/\/[^"]*\/event\/[^"]+)"/)?.[1];
     const [dayText, monthText, ...rest] = headings(chunk);
@@ -77,6 +97,10 @@ export const parseMalandarDetail = (html: string): MalandarDetail => {
     time: timeIndex >= 0 ? list[timeIndex + 1]?.match(/\b(\d{1,2}:\d{2})\b/)?.[1] : undefined,
     imageUrl: html.match(/<meta\s[^>]*property="og:image"[^>]*content="([^"]+)"/)?.[1],
     ticketUrl: ticketUrl?.replace(/\?$/, ''),
+    description:
+      htmlToText(
+        html.match(/<meta\s[^>]*(?:name="description"|property="og:description")[^>]*content="([^"]*)"/)?.[1],
+      ).replace(/\s+/g, ' ') || undefined,
   };
 };
 
@@ -111,6 +135,7 @@ export const malandarEvent = (
     sourceEventUrl: card.url,
     sourceEventId: card.url,
     title,
+    description: detail.description,
     dateText: `${pad(day)}/${pad(month)}/${year}${time}`,
     startsAt: startsAt ?? undefined,
     venueName: source.name,
