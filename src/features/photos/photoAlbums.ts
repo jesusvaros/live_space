@@ -1,5 +1,6 @@
 import type { TimelineMoment } from '../moments/concertTimeline';
 import { clipKindOf } from '../moments/concertTimeline';
+import { sizedImage } from '../../media/imageSize';
 
 // The concert's photos as albums, one per person, plus «Todas». Pure (no
 // React, no Supabase) so the page and the tests share the same rules.
@@ -71,14 +72,11 @@ export const withoutHidden = <T>(items: readonly T[], hidden: ReadonlySet<string
 const CLOUDINARY_UPLOAD = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/;
 
 /**
- * A resized copy of a Cloudinary image (never wider than `width`, auto
- * format and quality). Other URLs come back unchanged.
+ * A resized copy of a Cloudinary image (the first of imageSize's widths that
+ * covers `width`, auto format and quality). Other URLs come back unchanged.
  */
-export const cloudinaryResized = (url: string, width: number) => {
-  const match = CLOUDINARY_UPLOAD.exec(url);
-  if (!match) return url;
-  return `${match[1]}w_${Math.round(width)},c_limit,q_auto,f_auto/${match[2]}`;
-};
+export const cloudinaryResized = (url: string, width: number) =>
+  CLOUDINARY_UPLOAD.test(url) ? sizedImage(url, width) : url;
 
 /**
  * Grid thumbnail: a small copy of the photo, else its stored thumbnail (a

@@ -4,19 +4,23 @@ import GeneratedPoster from '../../components/ui/GeneratedPoster';
 import { IconPlus } from '../../components/icons';
 import type { EventSetlistEntry } from '../../lib/types';
 import type { Clip, TimelineMoment } from '../moments/concertTimeline';
-import { fromTimelineMoment, openMomentViewer } from '../moments/viewer';
+import { devicePixels, sizedImage, stillSource } from '../../media/imageSize';
 import SetlistCredit from '../setlist/SetlistCredit';
 import SetlistProposalAction from '../setlist/SetlistProposalAction';
 
 // The setlist of a concert that already happened, song by song: each song
-// with its clips (tap: play them) and a «Subir» button, the setlist's source
-// and the audience proposal. On the concert page it lives in the player's
-// «Setlist» sheet, or below the poster when there is nothing to play yet.
+// with its moments (tap: the reel goes to the first) and a «Subir» button,
+// the setlist's source and the audience proposal. On the concert page it
+// lives in the reel's «Setlist» sheet, or below the poster while nobody has
+// uploaded anything.
 
 const pad = (value: number) => value.toString().padStart(2, '0');
 
-export const momentThumb = (moment: TimelineMoment) =>
-  moment.thumbnailUrl || (moment.mediaType === 'image' ? moment.mediaUrl : null);
+// The film strip's copy of the still (the same URL: already downloaded).
+const momentThumb = (moment: TimelineMoment) => {
+  const still = stillSource(moment.mediaType !== 'image', moment.mediaUrl, moment.thumbnailUrl);
+  return still ? sizedImage(still, devicePixels(80)) : null;
+};
 
 type EventSetlistProps = {
   eventId: string;
@@ -130,44 +134,5 @@ const EventSetlist: React.FC<EventSetlistProps> = ({
     />
   </>
 );
-
-type UnplacedMomentsProps = {
-  moments: TimelineMoment[];
-  fallbackTitle: string;
-};
-
-/** «Sin hora exacta»: moments we cannot place on the timeline. */
-export const UnplacedMoments: React.FC<UnplacedMomentsProps> = ({ moments, fallbackTitle }) => {
-  if (moments.length === 0) return null;
-  return (
-    <div className="px-4 pt-5">
-      <h2 className="font-display text-base font-bold text-app-ink">Sin hora exacta</h2>
-      <p className="mt-0.5 text-[12px] text-white/50">No sabemos cuándo se grabaron, así que no están en la línea de tiempo.</p>
-      <div className="-mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-        {moments.map((moment, index) => {
-          const thumb = momentThumb(moment);
-          return (
-            <button
-              key={moment.id}
-              type="button"
-              onClick={() => openMomentViewer({ moments: moments.map(item => fromTimelineMoment(item)), index })}
-              aria-label={`Ver momento de @${moment.userName || 'anónimo'}`}
-              className="relative h-[92px] w-[64px] shrink-0 overflow-hidden rounded-xl border border-app-line bg-app-surface"
-            >
-              {thumb ? (
-                <img src={thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
-              ) : (
-                <GeneratedPoster title={fallbackTitle} variant="thumb" />
-              )}
-              <span className="absolute inset-x-1 bottom-1 truncate text-left text-[10px] font-semibold text-white drop-shadow">
-                @{moment.userName || 'anónimo'}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
 
 export default EventSetlist;

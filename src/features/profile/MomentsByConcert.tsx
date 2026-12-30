@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CoverImage from '../../components/ui/CoverImage';
+import LazyImage from '../../components/ui/LazyImage';
 import GeneratedPoster from '../../components/ui/GeneratedPoster';
 import VideoThumb from '../../components/ui/VideoThumb';
 import { IconChevronRight, IconPlay } from '../../components/icons';
+import { momentStill } from '../../media/imageSize';
+import { useInView } from '../../shared/hooks/useInView';
 import { getEventCoverSources } from '../events/utils';
 import type { EventListItem } from '../events/types';
 import { fromPostRow, openMomentViewer, preloadMomentViewer } from '../moments/viewer';
 import { concertDateLabel, groupMomentsByConcert, lineupLabel, type MomentConcert, type ProfileMoment } from './profileLayout';
 
+
+const TILE_CSS_WIDTH = 120;
 
 type MomentTileProps = { moment: ProfileMoment; onSelect: () => void; featured?: 'big' | 'wide' | false; order: number };
 
@@ -17,11 +22,17 @@ type MomentTileProps = { moment: ProfileMoment; onSelect: () => void; featured?:
 // is the only one. Tiles fade up one after another.
 const MomentTile: React.FC<MomentTileProps> = ({ moment, onSelect, featured = false, order }) => {
   const isVideo = moment.media_type === 'video';
-  const still = moment.thumbnail_url || (!isVideo ? moment.media_url : null);
+  // A third of the screen wide: that copy, not the 640 px one stored.
+  const still = momentStill(moment, TILE_CSS_WIDTH);
   const label = moment.caption || (isVideo ? 'Vídeo' : 'Foto');
+  // A video without a poster has its first frame read from the file itself:
+  // only once the tile is really on screen, never for a whole gallery at once.
+  const [tileRef, seen] = useInView<HTMLButtonElement>();
   return (
     <button
+      ref={tileRef}
       type="button"
+      aria-label={label}
       onClick={onSelect}
       className={`relative block w-full overflow-hidden rounded-xl bg-app-surface animate-timeline-fade motion-reduce:animate-none ${
         featured === 'big' ? 'col-span-2 row-span-2' : featured === 'wide' ? 'col-span-2 aspect-[4/5]' : 'aspect-[3/4]'
@@ -29,9 +40,12 @@ const MomentTile: React.FC<MomentTileProps> = ({ moment, onSelect, featured = fa
       style={{ animationDelay: `${Math.min(order, 8) * 45}ms` }}
     >
       {still ? (
-        <img src={still} alt={label} loading="lazy" className="h-full w-full object-cover" />
-      ) : (
+        // Only the tiles on screen: a concert's row holds every moment of it.
+        <LazyImage src={still} alt="" className="h-full w-full object-cover" />
+      ) : seen ? (
         <VideoThumb src={moment.media_url} label={label} />
+      ) : (
+        <span role="img" aria-label={label} className="block h-full w-full bg-app-surface" />
       )}
       {isVideo ? (
         <span

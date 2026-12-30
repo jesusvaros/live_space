@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { Modal } from '../../components/ui/AppPrimitives';
 import { IconPlay } from '../../components/icons';
+import LazyImage from '../../components/ui/LazyImage';
 import type { TimelineMoment } from '../moments/concertTimeline';
+import { devicePixels } from '../../media/imageSize';
 import { photoCredit, photoThumbUrl } from './photoAlbums';
 import PhotoActions, { type PhotoActionHandlers } from './PhotoActions';
 
@@ -37,6 +39,9 @@ const PhotoGrid: React.FC<PhotoGridProps> = ({ photos, onOpen, emptyText, pageSi
   }
 
   const row = layout === 'row';
+  // Two tiles across a phone are about 180 px wide, three about 120: the copy
+  // each one asks for is that size, not one for every layout.
+  const thumbWidth = devicePixels(row && perView === 2 ? 180 : 120);
   const visible = row ? photos : photos.slice(0, shown);
   return (
     <>
@@ -84,12 +89,10 @@ const PhotoGrid: React.FC<PhotoGridProps> = ({ photos, onOpen, emptyText, pageSi
                 onOpen(index);
               }}
             >
-              {photoThumbUrl(photo) ? (
-                <img
-                  src={photoThumbUrl(photo)}
+              {photoThumbUrl(photo, thumbWidth) ? (
+                <LazyImage
+                  src={photoThumbUrl(photo, thumbWidth)}
                   alt=""
-                  loading="lazy"
-                  decoding="async"
                   draggable={false}
                   className="h-full w-full object-cover"
                 />

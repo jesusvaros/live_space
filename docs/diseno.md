@@ -137,3 +137,61 @@ al sitio exacto (scroll incluido) sin recargar nada.
 Las fotos del concierto por álbumes siguen en `PhotoViewer` (guardar, ocultar,
 eliminar), con un toque para ocultar controles y el mismo cierre con el
 botón atrás.
+
+## Momentos en la página del concierto: el carrete
+
+En un concierto que ya empezó y tiene momentos, debajo del cartel va **el
+carrete** (`src/features/moments/ConcertReel.tsx`, reglas en `reelItems.ts`):
+una pantalla de alto con todos los momentos del concierto, **vídeos y fotos
+juntos, en el orden en que pasaron** (el mismo orden que calcula
+`concertTimeline.ts`; los que no tienen hora ni canción van al final).
+
+- **Nada tapa la imagen.** Arriba solo quedan volver y compartir. La canción,
+  quién lo grabó y los botones viven en un panel **debajo** de la imagen. Lo
+  único que aparece encima es «Suena · 05 Título» un par de segundos cuando
+  cambia la canción, y no recibe toques.
+- **Gestos.** Deslizar a los lados cambia de momento (scroll nativo con
+  `scroll-snap`, uno por gesto); deslizar en vertical sigue moviendo la página.
+  Un toque pausa o reanuda un vídeo; en una foto abre el visor de momentos con
+  todo el carrete detrás. Doble toque: ♥. La página se asienta sola en el
+  carrete al parar cerca (`scroll-snap` de proximidad, nunca obligatorio).
+- **Se mueve solo.** El vídeo empieza en silencio cuando el carrete ocupa la
+  pantalla y se para al salir; al acabar pasa al siguiente. Una foto se queda
+  5 s (un dedo apoyado la retiene; con «reducir movimiento» no avanza sola). La
+  línea entre imagen y panel marca cuánto queda. Si un vídeo no carga se queda
+  su miniatura con el botón de reproducir: nunca se salta en cadena.
+- **Panel.** Tres filas: la canción (abre el setlist; `~` si es estimada por
+  la hora) y «3 / 19»; el crédito ligero (avatar, @usuario, hora) con sonido
+  —solo en vídeos—, ♥, abrir en el visor y reportar; y la **tira de
+  fotogramas**: todos los momentos en miniatura, con el número de cada canción
+  donde empieza, y a su derecha el único «+ Subir» de la página (lleva a
+  `/tabs/upload?event=<id>`; mientras sube enseña el progreso).
+- **«Todo · Vídeos · Fotos».** Solo si el concierto tiene de los dos, entre
+  volver y compartir, y solo mientras el carrete está en pantalla. Cada opción
+  con su forma (triángulo, marco), sin color propio. Al cambiar se queda en el
+  mismo momento, o en el siguiente por hora. Tocar una canción del setlist
+  vuelve a «Todo» si hace falta.
+- **Debajo del carrete.** Los álbumes de fotos (`EventPhotos`: por persona,
+  canción u hora) y el merch. El setlist está en su hoja, a un toque.
+- **El crédito fijo es del visor**, no del carrete: aquí basta la fila ligera;
+  quien quiera seguir a la persona o compartir abre el momento.
+
+### Peso en el teléfono
+
+Reglas que valen para el carrete y para las rejillas de momentos de artista,
+sala y perfil (`MomentsByConcert`, `MomentGrid`, `PhotoGrid`):
+
+- **Cada imagen, al tamaño al que se pinta.** `src/media/imageSize.ts` pide a
+  Cloudinary el ancho justo (escalones fijos, para que una pantalla aproveche
+  la caché de otra) y a Deezer su tamaño de 250 px para los avatares; nunca se
+  usa la miniatura guardada de 640 px para una tesela de 120.
+- **Solo lo que se ve.** `LazyImage` no pide una imagen hasta que su tesela
+  está en pantalla (`loading="lazy"` solo no basta: baja todas las de una fila
+  horizontal). Los álbumes del concierto no se montan hasta llegar a ellos.
+- **Vídeo.** Nunca más de dos `<video>` montados (el que se ve y, cuando ese
+  ya reproduce solo, el siguiente con `preload="metadata"`), y ninguno
+  descarga nada mientras el carrete no está en pantalla. Un vídeo sin
+  miniatura saca su primer fotograma solo cuando su tesela entra en pantalla.
+- **Sin pedir de más.** El perfil de artista pide al servidor solo sus 24
+  momentos más recientes; sin sesión, la página del concierto no llama a
+  `get_event_page` (anónimo siempre falla) y lee el setlist directamente.
