@@ -52,7 +52,7 @@ export const libertad8AgendaParser: VenueParser = {
           sourceEventUrl: card.url,
           sourceEventId: card.id,
           title: card.title,
-          dateText: madridDateText(Number(date[3]), Number(date[2]), Number(date[1]), card.time || '21:00'),
+          dateText: madridDateText(Number(date[3]), Number(date[2]), Number(date[1]), card.time),
           venueName: source.name,
           city: source.city || undefined,
           artistNames: lineupFromTitle(card.title),

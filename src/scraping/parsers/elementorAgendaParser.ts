@@ -34,7 +34,7 @@ export const parseElementorAgendaDate = (value: string): string | null => {
   const match = value.trim().toUpperCase().match(/^(\d{1,2})\s+([A-ZÁÉÍÓÚ]+)\s+(\d{4})$/);
   const month = match ? MONTHS[match[2]] : undefined;
   if (!match || !month) return null;
-  return `${match[1].padStart(2, '0')}/${String(month).padStart(2, '0')}/${match[3]} 20:00`;
+  return `${match[1].padStart(2, '0')}/${String(month).padStart(2, '0')}/${match[3]}`;
 };
 
 export const elementorAgendaParser: VenueParser = {
@@ -74,7 +74,7 @@ export const elementorAgendaParser: VenueParser = {
         sourceEventUrl: ticketUrl || sourceUrl,
         sourceEventId,
         title,
-        dateText: `${match[1].padStart(2, '0')}/${String(month).padStart(2, '0')}/${match[3]} 20:00`,
+        dateText: `${match[1].padStart(2, '0')}/${String(month).padStart(2, '0')}/${match[3]}`,
         venueName,
         city,
         imageUrl: (() => { const img = card.querySelector<HTMLImageElement>('img'); return img ? (img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || img.getAttribute('src') || '').trim() || undefined : undefined; })(),

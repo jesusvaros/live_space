@@ -30,6 +30,8 @@ export type NormalizedEvent = {
   normalizedName: string;
   description?: string;
   startsAt: string | null;
+  /** The source gives the day but no time: `startsAt` is anchored at 20:00. */
+  timeTbc?: boolean;
   city?: string;
   eventType: EventType;
   sourceUrl?: string;
@@ -79,6 +81,7 @@ export type EventRow = {
   normalized_name: string | null;
   venue_place_id: string;
   starts_at: string;
+  time_tbc?: boolean | null;
   source_url: string | null;
   source_id: string | null;
   source_external_id: string | null;

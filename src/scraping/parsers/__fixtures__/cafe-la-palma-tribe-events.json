@@ -1,0 +1,76 @@
+{
+  "events": [
+    {
+      "id": 31820,
+      "title": "CELEBRA TU EVENTO EN CAFÉ LA PALMA",
+      "description": "<p>Sala Café Sala Chillout Sala de Conciertos</p><p>CELEBRACIONES Y EVENTOS PRIVADOS ¿Quieres celebrar tu propio evento Café La Palma?</p>",
+      "url": "https://cafelapalma.com/programacion/celebra-tu-evento-en-cafe-la-palma-2/2027-01-14/",
+      "start_date": "2027-01-14 00:00:00",
+      "end_date": "2027-01-14 23:59:59",
+      "all_day": true,
+      "categories": [{ "name": "Actividades", "slug": "actividades", "count": 85 }]
+    },
+    {
+      "id": 31821,
+      "title": "CELEBRA TU EVENTO EN CAFÉ LA PALMA",
+      "description": "<p>CELEBRACIONES Y EVENTOS PRIVADOS</p>",
+      "url": "https://cafelapalma.com/programacion/celebra-tu-evento-en-cafe-la-palma-2/2027-01-15/",
+      "start_date": "2027-01-15 00:00:00",
+      "end_date": "2027-01-15 23:59:59",
+      "all_day": true,
+      "categories": [{ "name": "Actividades", "slug": "actividades", "count": 85 }, { "name": "Carrusel", "slug": "carrusel", "count": 12 }]
+    },
+    {
+      "id": 30911,
+      "title": "CHICO SALVAJE",
+      "description": "<p>Exposición de ilustración en la Sala Café.</p>",
+      "url": "https://cafelapalma.com/programacion/expo-chico-salvaje-diciembre-2024/2027-01-14/",
+      "start_date": "2027-01-14 00:00:00",
+      "end_date": "2027-01-14 23:59:00",
+      "all_day": false,
+      "categories": [{ "name": "Exposición", "slug": "exposicion", "count": 30 }]
+    },
+    {
+      "id": 31500,
+      "title": "ENERO 2027",
+      "description": "",
+      "url": "https://cafelapalma.com/programacion/enero-2027/2027-01-14/",
+      "start_date": "2027-01-14 00:00:00",
+      "end_date": "2027-01-14 23:59:00",
+      "all_day": false,
+      "categories": [{ "name": "Cartel", "slug": "cartel", "count": 21 }]
+    },
+    {
+      "id": 31402,
+      "title": "PALMEROS SOCIAL CLUB",
+      "description": "<p>Hazte socio de Café La Palma.</p>",
+      "url": "https://cafelapalma.com/programacion/palmeros-social-club/2027-01-14/",
+      "start_date": "2027-01-14 00:00:00",
+      "end_date": "2027-01-14 23:59:59",
+      "all_day": true,
+      "categories": [{ "name": "Carrusel", "slug": "carrusel", "count": 12 }, { "name": "Palmeros", "slug": "palmeros", "count": 44 }]
+    },
+    {
+      "id": 31610,
+      "title": "ACTO REFLEJO + UNDEREEL",
+      "description": "<p>Concierto en la Sala de Conciertos.</p>",
+      "url": "https://cafelapalma.com/programacion/acto-reflejo-undereel/",
+      "start_date": "2027-01-14 22:00:00",
+      "end_date": "2027-01-14 23:30:00",
+      "all_day": false,
+      "categories": [{ "name": "Concierto", "slug": "concierto", "count": 41 }]
+    },
+    {
+      "id": 31655,
+      "title": "SILVERMOON SESSIONS: ANGELO FE + LOLO PERALTA + COLOMBOI",
+      "description": "<p>Sesión en la Sala Chillout.</p>",
+      "url": "https://cafelapalma.com/programacion/silvermoon-sessions-angelo-fe-lolo-peralta-colomboi/",
+      "start_date": "2027-01-14 23:59:00",
+      "end_date": "2027-01-15 06:00:00",
+      "all_day": false,
+      "categories": [{ "name": "Clubbing", "slug": "clubbing", "count": 28 }]
+    }
+  ],
+  "total": 7,
+  "total_pages": 1
+}

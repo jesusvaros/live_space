@@ -109,6 +109,9 @@ export interface Event {
   is_free: boolean;
   price_tiers: PriceTier[];
   starts_at: string;
+  // The source gives the day but no time yet: starts_at is anchored at 20:00
+  // (so order and «Ahora» still work) and the time is not shown.
+  time_tbc?: boolean;
   ends_at: string | null;
   // Concert tag for social imports, e.g. "LSRIV29" (see features/socialImport).
   share_tag?: string | null;

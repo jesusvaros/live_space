@@ -2,7 +2,7 @@ import { artistNamesFromTitle } from '../../normalize/cleanArtistName.js';
 import { imageFromTribe } from '../../normalize/extractImage.js';
 import type { RawScrapedEvent, VenueParser } from '../../types/scrape.js';
 
-type TribeEvent = {
+export type TribeEvent = {
   id?: number | string;
   title?: string;
   description?: string;
@@ -71,6 +71,17 @@ export const mapTribeEvent = (
   };
 };
 
+// A venue's calendar also holds what is not a concert (Café La Palma:
+// «Actividades» is its private hire ad, «Exposición», «Cartel» the month's
+// poster). `metadata.categoryAllowlist` names the categories that are; empty
+// keeps everything.
+export const inAllowedCategories = (events: TribeEvent[], categoryAllowlist: string[]): TribeEvent[] =>
+  categoryAllowlist.length === 0
+    ? events
+    : events.filter((event) =>
+        (event.categories || []).some((category) => Boolean(category.name) && categoryAllowlist.includes(category.name as string)),
+      );
+
 export const tribeEventsApiParser: VenueParser = {
   key: 'tribe-events-api',
   canHandle: (_url, html) =>
@@ -100,12 +111,7 @@ export const tribeEventsApiParser: VenueParser = {
       pageNumber += 1;
     } while (pageNumber <= totalPages);
 
-    return events
-      .filter((event) => {
-        if (categoryAllowlist.length === 0) return true;
-        const categories = (event.categories || []).map((category) => category.name).filter(Boolean);
-        return categories.some((category) => categoryAllowlist.includes(category as string));
-      })
+    return inAllowedCategories(events, categoryAllowlist)
       .map((event) =>
         mapTribeEvent(event, source.base_url, source.name, source.city || undefined),
       )

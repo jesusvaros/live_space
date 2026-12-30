@@ -37,8 +37,9 @@ export const cafeCentralAgendaParser: VenueParser = {
     return shows.flatMap((show): RawScrapedEvent[] => {
       if (!show.id || !show.url || !show.title || !/caf[eé] central/i.test(show.room)) return [];
       const first = (JSON.parse(show.times) as string[])[0]?.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
-      const hour = first ? (Number(first[1]) % 12) + (/pm/i.test(first[3] || 'pm') ? 12 : 0) : 20;
-      const time = `${hour}:${first?.[2] || '00'}`;
+      const time = first
+        ? `${(Number(first[1]) % 12) + (/pm/i.test(first[3] || 'pm') ? 12 : 0)}:${first[2] || '00'}`
+        : undefined;
       const nights: string[] = [];
       for (let night = new Date(`${show.start}T12:00:00Z`); night.toISOString().slice(0, 10) <= show.end && nights.length < 14; night.setUTCDate(night.getUTCDate() + 1)) {
         nights.push(night.toISOString().slice(0, 10));

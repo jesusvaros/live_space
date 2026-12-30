@@ -1,11 +1,10 @@
 import type { NormalizedEvent } from '../types/domain.js';
 import type { ScrapeSource, StagingEventRecord } from '../types/scrape.js';
+import { isNonConcertTitle } from './nonConcertFilter.js';
 
 export const AUTO_PUBLISH_CONFIDENCE = 0.95;
 export const TRUSTED_SOURCE_CONFIDENCE = 0.9;
 export const REVIEW_CONFIDENCE = 0.75;
-
-export const NON_MUSIC_RE = /liga endesa|jornada \d+|euroliga|baloncesto|cineclub|\(comedia\)/i;
 
 export type ConfidenceDecision = {
   reviewStatus: 'approved' | 'pending' | 'rejected';
@@ -59,13 +58,13 @@ export const decideByConfidence = (
     return { reviewStatus: 'rejected', shouldPublish: false, reasons };
   }
 
-  if (context) {
-    if (event.startsAt && new Date(event.startsAt).getTime() < context.now.getTime()) {
-      return { reviewStatus: 'rejected', shouldPublish: false, reasons: ['past-event'] };
-    }
-    if (NON_MUSIC_RE.test(event.canonicalName)) {
-      return { reviewStatus: 'rejected', shouldPublish: false, reasons: ['non-music'] };
-    }
+  if (context && event.startsAt && new Date(event.startsAt).getTime() < context.now.getTime()) {
+    return { reviewStatus: 'rejected', shouldPublish: false, reasons: ['past-event'] };
+  }
+  // With or without context: a row approved earlier is decided again from
+  // its stored payload when it is published, and must not slip through.
+  if (isNonConcertTitle(event.canonicalName)) {
+    return { reviewStatus: 'rejected', shouldPublish: false, reasons: ['non-music'] };
   }
 
   if (event.confidence < AUTO_PUBLISH_CONFIDENCE) {

@@ -71,14 +71,16 @@ export const parseSixteenToneladasMonth = (html: string): SixteenEvent[] => {
 };
 
 // "date" is the night of the show; a 01:00 slot belongs to the next morning.
-const toDateText = (date: string, time: string): string | undefined => {
+// Without a show or doors time it is the day alone («hora por confirmar»).
+const toDateText = (date: string, time: string | null | undefined): string | undefined => {
   const day = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const clock = time.match(/^(\d{2}):(\d{2})/);
-  if (!day || !clock) return undefined;
+  const clock = time?.match(/^(\d{2}):(\d{2})/);
+  if (!day || (time && !clock)) return undefined;
   const start = new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])));
-  if (Number(clock[1]) < 6) start.setUTCDate(start.getUTCDate() + 1);
+  if (clock && Number(clock[1]) < 6) start.setUTCDate(start.getUTCDate() + 1);
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(start.getUTCDate())}/${pad(start.getUTCMonth() + 1)}/${start.getUTCFullYear()} ${clock[1]}:${clock[2]}`;
+  const dayText = `${pad(start.getUTCDate())}/${pad(start.getUTCMonth() + 1)}/${start.getUTCFullYear()}`;
+  return clock ? `${dayText} ${clock[1]}:${clock[2]}` : dayText;
 };
 
 const lineup = (event: SixteenEvent): string[] => {
@@ -107,7 +109,7 @@ export const mapSixteenToneladasEvent = (
   if (event.isPublished === false || (event.status && event.status !== 'active')) return null;
   const category = event.Category?.name;
   if (category && !/concierto|festival/i.test(category)) return null;
-  const dateText = toDateText(event.date, event.showTime || event.doorsTime || '21:00:00');
+  const dateText = toDateText(event.date, event.showTime || event.doorsTime);
   if (!dateText) return null;
 
   return {

@@ -42,7 +42,7 @@ export const intrusoAgendaParser: VenueParser = {
           Number(date[1]),
           Number(date[2]),
           Number(date[3]),
-          time ? `${time[1]}:${time[2]}` : '21:00',
+          time ? `${time[1]}:${time[2]}` : undefined,
           Boolean(time && Number(time[1]) < 6),
         ),
         venueName: source.name,

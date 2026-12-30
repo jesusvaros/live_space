@@ -38,7 +38,7 @@ export const repvbliccaAgendaParser: VenueParser = {
           title,
           url: anchor.href,
           date: when[1],
-          time: when[2] || '21:00',
+          time: when[2] || '',
           image: img?.getAttribute('data-lazy-src') || img?.getAttribute('src') || undefined,
         }];
       }),
@@ -53,7 +53,7 @@ export const repvbliccaAgendaParser: VenueParser = {
         sourceEventUrl: card.url,
         sourceEventId: `agenda-${card.postId}`,
         title: card.title,
-        dateText: `${card.date} ${card.time}`,
+        dateText: `${card.date} ${card.time}`.trim(),
         venueName: source.name,
         city: source.city || undefined,
         // "HARD GZ – 2º FECHA": the second date is not part of the name;

@@ -26,7 +26,7 @@ export const eventsManagerCalendarParser: VenueParser = {
           sourceEventUrl: eventUrl,
           sourceEventId: new URL(eventUrl).pathname,
           title,
-          dateText: `${date} ${time || '20:00'}`,
+          dateText: `${date} ${time || ''}`.trim(),
           venueName,
           city,
           imageUrl: (() => { const img = card.querySelector<HTMLImageElement>('img'); return img ? (img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || img.getAttribute('src') || '').trim() || undefined : undefined; })(),
@@ -56,7 +56,7 @@ export const eventsManagerCalendarParser: VenueParser = {
           if (!title) return;
 
           const rawText = event.textContent?.replace(/\s+/g, ' ').trim() || '';
-          const time = rawText.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)\b/i)?.[1] || '20:00';
+          const time = rawText.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)\b/i)?.[1] || '';
           const eventUrl = event.dataset.eventUrl || anchor?.href;
           if (eventUrl && seen.has(eventUrl)) return;
           if (eventUrl) seen.add(eventUrl);
@@ -66,7 +66,7 @@ export const eventsManagerCalendarParser: VenueParser = {
             sourceEventUrl: eventUrl,
             sourceEventId: event.dataset.eventId,
             title,
-            dateText: `${dateLabel} ${time}`,
+            dateText: `${dateLabel} ${time}`.trim(),
             venueName,
             city,
             rawPayload: { dateLabel, time, eventId: event.dataset.eventId },

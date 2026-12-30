@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScrapeSource, StagingEventRecord } from '../types/scrape';
-import { normalizeStagingEvent, parseDateTextToIso } from './normalizeEvent';
+import { dateTextHasTime, normalizeStagingEvent, parseDateTextToIso } from './normalizeEvent';
 
 describe('Madrid event dates', () => {
   it('uses the Europe/Madrid summer offset', () => {
@@ -99,5 +99,73 @@ describe('verified structured events', () => {
       extracted_title: 'Jamboree Jam Session',
       extracted_artist_names: ['Jamboree Jam Session'],
     }, source).normalizedEvent.confidence).toBeLessThan(0.95);
+  });
+});
+
+describe('a day without a time', () => {
+  const source = {
+    id: 'source',
+    source_type: 'venue',
+    name: 'Movistar Arena',
+    base_url: 'https://www.movistararena.es/programacion/',
+    city: 'Madrid',
+    country_code: 'ES',
+    parser_key: 'movistar-arena-agenda',
+    frequency: 'daily',
+    is_active: true,
+    metadata: { structuredDataVerified: true },
+  } satisfies ScrapeSource;
+  const record = (fields: Partial<StagingEventRecord>) =>
+    ({
+      source_event_id: '3167:2027-05-08',
+      extracted_title: 'Scorpions',
+      extracted_date_text: null,
+      extracted_starts_at: null,
+      extracted_venue_name: 'Movistar Arena',
+      extracted_city: 'Madrid',
+      extracted_artist_names: ['Scorpions'],
+      raw_payload: {},
+      created_at: '2026-12-30T04:20:00.000Z',
+      ...fields,
+    }) as StagingEventRecord;
+
+  it('tells a date text with a time from one without', () => {
+    for (const text of ['08/05/2027 20:30', '8 mayo 21h', '8 mayo 21.30', '2027-05-08T20:30:00+02:00', '2027-05-08 00:00']) {
+      expect(dateTextHasTime(text), text).toBe(true);
+    }
+    for (const text of ['08/05/2027', '8/5/2027', '08.05.2027', '8 de mayo de 2027', '2027-05-08', '', null]) {
+      expect(dateTextHasTime(text), String(text)).toBe(false);
+    }
+  });
+
+  it('reads a bare ISO day as that day in Spain, not midnight UTC', () => {
+    expect(parseDateTextToIso('2027-05-08')).toBe('2027-05-08T18:00:00.000Z');
+    expect(parseDateTextToIso('2027-02-30')).toBeNull();
+  });
+
+  it('anchors a day without a time at 20:00 and marks it «hora por confirmar»', () => {
+    const { normalizedEvent } = normalizeStagingEvent(record({ extracted_date_text: '8/5/2027' }), source);
+    expect(normalizedEvent.startsAt).toBe('2027-05-08T18:00:00.000Z');
+    expect(normalizedEvent.timeTbc).toBe(true);
+    // Still a complete record of a verified source: published, not held back.
+    expect(normalizedEvent.confidence).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it('trusts a stated time, midnight included', () => {
+    const withText = normalizeStagingEvent(record({ extracted_date_text: '06/01/2027 00:00' }), source).normalizedEvent;
+    expect(withText.startsAt).toBe('2027-01-05T23:00:00.000Z');
+    expect(withText.timeTbc).toBe(false);
+
+    const withInstant = normalizeStagingEvent(
+      record({ extracted_date_text: '2027-05-08T20:30:00+02:00', extracted_starts_at: '2027-05-08T20:30:00+02:00' }),
+      source,
+    ).normalizedEvent;
+    expect(withInstant.timeTbc).toBe(false);
+  });
+
+  it('has no opinion when there is no date at all', () => {
+    const { normalizedEvent } = normalizeStagingEvent(record({ extracted_date_text: 'Próximamente' }), source);
+    expect(normalizedEvent.startsAt).toBeNull();
+    expect(normalizedEvent.timeTbc).toBe(false);
   });
 });

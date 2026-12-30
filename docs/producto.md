@@ -22,7 +22,9 @@ la membresía activa.
 Todo lo que está por venir va por fecha, lo más cercano primero, y con el mismo
 aspecto en toda la app (`src/features/events/components/UpcomingRows.tsx`): día
 en un bloque cuadrado («HOY», «VIE 5»), cartel, quién toca y la hora. Un
-concierto que ya ha empezado y sigue en marcha dice «Ahora» en lugar de la hora.
+concierto que ya ha empezado y sigue en marcha dice «Ahora» en lugar de la hora. Si
+la sala aún no ha anunciado la hora dice «Hora por confirmar» (nunca una hora
+inventada, ni «Ahora»).
 
 - **Inicio › Próximos conciertos**: los de la ciudad elegida, por semanas
   («Esta semana», «La semana que viene», «8–14 dic»), con tira de semanas.

@@ -217,6 +217,71 @@ publicados: `npm run events:backfill-offers` (simulación; `-- --apply` escribe)
 A 26-oct, 154 de 196 eventos recientes tienen enlace de venta; ninguna fuente
 activa publica precio salvo Clamores en texto y Shopify en variantes.
 
+## Lo que no es un concierto
+
+La agenda de una sala también lista lo que no es un concierto. Café La Palma
+publicaba «Celebra tu evento en Café La Palma» (el anuncio de alquiler de la
+sala) como entrada de día completo todos los días del año: 473 «conciertos»,
+más su club de socios, una exposición y el cartel del mes («Diciembre 2026»).
+
+`src/pipeline/nonConcertFilter.ts` es el filtro común, con dos reglas:
+
+- **Por título** (`nonConcertReason`), solo con redacción inequívoca: alquiler
+  y eventos privados («celebra tu evento», «alquiler de sala», «evento
+  privado», «reserva tu mesa»), tarjetas y bonos regalo, el cartel del mes
+  («Diciembre 2026», «Programación de enero»), sala cerrada, deporte, comedia
+  («stand up», «monólogos», «comedy») y cineclub. No decide por la
+  descripción: bajo un concierto real también se habla de reservas. Las
+  excepciones que ya han aparecido están en los tests («The Divine Comedy»,
+  «Abril», «Cerrado por Derribo»).
+- **Relleno diario** (`dailyFillerTitles`): un mismo título en 15 días
+  seguidos o más dentro de una captura no es un artista. La residencia más
+  larga que emite un parser son 14 noches (Café Central) y una jam semanal
+  nunca cae en días consecutivos.
+
+Se aplica dos veces: `fetchSource` descarta esas entradas antes de staging
+(quedan en el log como `droppedNonConcerts`) y `decideByConfidence` rechaza el
+título con motivo `non-music`, también al publicar una fila aprobada antes y
+en las sugerencias de usuarios.
+
+Cuando la fuente clasifica sus entradas, lo más limpio es
+`metadata.categoryAllowlist`: Café La Palma solo captura `Concierto` y
+`Clubbing` (fuera `Actividades`, `Exposición`, `Cartel` y `Palmeros`).
+
+## Conciertos sin hora («hora por confirmar»)
+
+Un parser **nunca inventa una hora**. Si la fuente da solo el día, el
+`dateText` es el día solo («08/05/2027») y `startsAt` va vacío; pasar `startsAt`
+significa que la fuente dice la hora. `normalizeStagingEvent` marca entonces
+`timeTbc` y `upsertEvent` guarda `events.time_tbc = true`.
+
+`starts_at` sigue siendo un instante real, anclado a las 20:00 de ese día
+(`UNKNOWN_TIME_HOUR`): el orden, las ventanas de fechas y «¿ha empezado?»
+funcionan igual y el concierto no figura como empezado desde medianoche. La app
+muestra «Hora por confirmar» en lugar de la hora y nunca «Ahora».
+
+Casos:
+
+- **Movistar Arena** lista un concierto a las 00:00 hasta que anuncia la hora
+  (la página pasa de `…/8-5-2027/00:00` a `…/8-5-2027/20:30`). Allí nada empieza
+  a medianoche: 00:00 se lee como día sin hora. El `source_event_id` es
+  `<id>:<día>`, sin la hora, para que el anuncio no parezca un concierto nuevo
+  (antes se publicaba dos veces).
+- **Entradas de día completo** de The Events Calendar (Jamboree marca así sus
+  conciertos): el día solo.
+- Parsers que rellenaban «20:00», «21:00» o «22:30» cuando la tarjeta no traía
+  hora (Apolo, Razzmatazz, Elementor, Events Manager, Honky Tonk, Intruso,
+  Jimmy Glass, Libertad 8, Maravillas, Moby Dick, Radio City, Repvblicca,
+  16 Toneladas, Café Central): ahora el día solo.
+- **Una medianoche real se respeta**: si la fuente dice 00:00 o 23:59 (las
+  sesiones de club de Café La Palma, una post-party de 16 Toneladas, las
+  Nocheviejas), esa es la hora.
+
+Al volver a capturar (`timeUpdates` en `upsertEvents.ts`): un evento sin hora
+recibe la hora que la fuente anuncie (y su nueva URL); un evento con hora no se
+toca, salvo que la misma fuente que lo creó deje de dar hora, que solo lo marca.
+Un inicio editado por un gestor (`manager_locked_fields`) no se cambia.
+
 ## Confianza y deduplicación
 
 - `>= 0,95`: autopublicar solo si fecha, sala y artista son coherentes.
@@ -224,8 +289,8 @@ activa publica precio salvo Clamores en texto y Shopify en variantes.
   explícito o fecha estructurada y tipo `concert`: autopublicar
   (`trusted-source-rule`).
 - `0,75–0,94`: revisión humana.
-- Fecha pasada o título no musical (`liga endesa`, `jornada N`, `cineclub`…):
-  rechazar.
+- Fecha pasada o título que no es un concierto (ver «Lo que no es un
+  concierto»): rechazar.
 - `< 0,75`: retener con motivos visibles.
 - Fusión automática: coincidencia única `>= 0,97`; el resto se revisa.
 - Una ausencia no cancela; dos ejecuciones consecutivas abren revisión.

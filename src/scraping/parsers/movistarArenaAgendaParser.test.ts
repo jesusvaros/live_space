@@ -93,4 +93,51 @@ describe('parseMovistarArenaDocuments', () => {
       expect.objectContaining({ title: 'Jungle', startsAt: '2026-10-26T21:00:00+01:00' }),
     ]);
   });
+
+  it('reads 00:00 as a day whose time is not announced, and keeps one id per concert and day', () => {
+    const unannounced = parseMovistarArenaCards(
+      [{
+        title: 'Scorpions - Love, Peace & Rock \'N\' Roll Tour 2027',
+        href: '/programacion/evento/scorpions/8-5-2027/00:00',
+        eventId: '3167',
+        startsAt: '2027-05-08T00:00:00+02:00',
+      }],
+      source,
+    );
+    expect(unannounced).toEqual([
+      expect.objectContaining({ dateText: '8/5/2027', startsAt: null, sourceEventId: '3167:2027-05-08' }),
+    ]);
+
+    // The time is announced: a new URL, the same identity.
+    const announced = parseMovistarArenaCards(
+      [{
+        title: 'Scorpions - Love, Peace & Rock \'N\' Roll Tour 2027',
+        href: '/programacion/evento/scorpions/8-5-2027/20:30',
+        eventId: '3167',
+        startsAt: '2027-05-08T20:30:00+02:00',
+      }],
+      source,
+    );
+    expect(announced).toEqual([
+      expect.objectContaining({
+        dateText: '2027-05-08T20:30:00+02:00',
+        startsAt: '2027-05-08T20:30:00+02:00',
+        sourceEventId: '3167:2027-05-08',
+      }),
+    ]);
+  });
+
+  it('reads 00:00 in a JSON-LD URL as the day alone', () => {
+    const document = JSON.stringify({
+      '@type': 'ItemList',
+      itemListElement: [{
+        '@type': 'ListItem',
+        name: 'Quevedo - El Baifo Tour 2027',
+        url: 'https://www.movistararena.es/programacion/evento/quevedo-el-baifo-tour-2027/20-5-2027/00:00',
+      }],
+    });
+    expect(parseMovistarArenaDocuments([document], source)).toEqual([
+      expect.objectContaining({ dateText: '20/5/2027', startsAt: null }),
+    ]);
+  });
 });
