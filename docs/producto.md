@@ -23,6 +23,30 @@ un slider de conciertos (el que encaja con las fotos, tus planes de esa noche,
 los de tu ciudad) y «Publicar». Desde la página de un concierto ese concierto
 ya viene puesto. Ver [Subir momentos](./diseno.md#subir-momentos-una-pantalla-y-un-slider).
 
+## Compartir un concierto
+
+«Compartir» (barra superior del concierto, y el botón de compartir de cada
+momento) abre la hoja del sistema (WhatsApp, Telegram…) con un enlace público
+corto: `https://<web>/c/<id del concierto>?de=<tu @usuario>`. El enlace lleva
+solo el concierto y tu nombre de usuario público; nunca un email, un id de
+cuenta ni el token del QR. Sin cuenta se comparte igual, sin `de`.
+
+Quien lo abre:
+
+- **Con la app**: entra directo en el concierto (o en el momento compartido).
+- **Sin la app, en Android**: ve la página del concierto con su cartel, fecha y
+  sala, y «Abrir en la app» / «Descargar en Google Play». Al instalar desde ahí
+  y abrir la app por primera vez, cae en ese concierto, no en la bienvenida.
+- **En iPhone**: la misma página con «Muy pronto en iPhone» y la lista de espera.
+
+Al llegar por el enlace de alguien sale una hoja sobre el concierto: «**X te ha
+compartido este concierto**», con su foto, **Seguir** y **Ahora no**. Sale una
+sola vez por persona, nunca con tu propio enlace, ni si ya le sigues o le has
+bloqueado, ni si su perfil es privado. Ver el concierto no pide cuenta: sin
+sesión, «Seguir» abre la hoja de cuenta y el seguimiento se completa solo al
+entrar (aunque la vuelta de Google o del email reinicie la app; caduca a las
+24 h). Quien te sigue ve tus «Voy»: es lo que dice la hoja antes de seguir.
+
 ## Orden de las listas
 
 Todo lo que está por venir va por fecha, lo más cercano primero, y con el mismo

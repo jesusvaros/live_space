@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import ShareSheet from '../../../components/ShareSheet';
+import { useShare } from '../../share/useShare';
 import { IconCalendar, IconCheckCircle, IconChevronDown, IconChevronLeft, IconChevronRight, IconFlag, IconHeart, IconHeartFilled, IconMap, IconMic, IconMore, IconPlus, IconShare, IconTrash } from '../../../components/icons';
 import { Modal, useToast } from '../../../components/ui/AppPrimitives';
 import Avatar from '../../../components/ui/Avatar';
@@ -194,7 +195,9 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  // The system share sheet; `sharing` is the copy-and-QR sheet where there is none.
+  const { share, fallbackLink: shareLink, closeFallback: closeShare } = useShare();
+  const sharing = Boolean(shareLink);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const moment = moments[index] ?? null;
@@ -491,7 +494,7 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
               {liked ? <IconHeartFilled size={22} /> : <IconHeart size={22} />}
               {count === null ? null : <span className="font-mono text-[13px] font-bold tabular-nums text-app-ink">{compactCount(count)}</span>}
             </button>
-            <button type="button" aria-label="Compartir" onClick={() => setSharing(true)} className="flex h-11 w-11 shrink-0 items-center justify-center text-app-ink">
+            <button type="button" aria-label="Compartir" onClick={() => share({ kind: 'post', eventId: item.event?.id, momentId: item.id, text: item.event?.title ? `Mira este momento de ${item.event.title} en Live Space` : 'Mira este momento en Live Space' })} className="flex h-11 w-11 shrink-0 items-center justify-center text-app-ink">
               <IconShare size={20} />
             </button>
             {item.songTitle ? <p className="m-0 min-w-0 flex-1 truncate pr-2 text-right text-[13px] font-semibold text-app-muted">♪ {item.songTitle}</p> : null}
@@ -650,7 +653,7 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
               onClose={() => setReporting(false)}
             />
           ) : null}
-          <ShareSheet isOpen={sharing} onClose={() => setSharing(false)} link={`${window.location.origin}/post/${moment.id}`} kind="post" />
+          <ShareSheet isOpen={sharing} onClose={closeShare} link={shareLink} kind="post" />
         </>
       ) : null}
     </>

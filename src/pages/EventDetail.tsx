@@ -9,6 +9,7 @@ import { useAuth } from '../contexts/AuthContext';
 import AppShell from '../components/AppShell';
 import { NAV_CLEARANCE } from '../components/BottomNav';
 import ShareSheet from '../components/ShareSheet';
+import { useShare } from '../features/share/useShare';
 import UploadsSheet from '../components/UploadsSheet';
 import { IconBookmark, IconBookmarkFilled, IconCamera, IconCheckCircle, IconChevronRight, IconImage, IconInfo, IconPlay, IconQrCode, IconShare, IconTicket, IconUser } from '../components/icons';
 import { goingLabel, useGoingCounts } from '../features/events/goingCounts';
@@ -127,7 +128,8 @@ const EventDetail: React.FC = () => {
   const [setlist, setSetlist] = useState<EventSetlistEntry[]>([]);
   const [seekRequest, setSeekRequest] = useState<ReelSeek>(null);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
-  const [showShare, setShowShare] = useState(false);
+  // The system share sheet with the public link (signed with your @username).
+  const { share, fallbackLink: shareLink, closeFallback: closeShare } = useShare();
   const [uploadsOpen, setUploadsOpen] = useState(false);
   const [setlistOpen, setSetlistOpen] = useState(false);
   // What the reel shows; only offered when the concert has videos and photos.
@@ -482,8 +484,6 @@ const EventDetail: React.FC = () => {
   // Merch is reserved by people going to the concert: «Voy» inline.
   const markGoingForMerch = () => (shownAttendance ? Promise.resolve(true) : updateAttendance('going'));
 
-  // Public link only: the QR upload token must never travel in a shared URL.
-  const shareUrl = event ? `${window.location.origin}/event/${event.id}` : '';
   const now = new Date();
   const hasStarted = eventStart ? now >= eventStart : false;
   const isPastEvent = eventStart
@@ -553,7 +553,12 @@ const EventDetail: React.FC = () => {
       type="button"
       aria-label="Compartir"
       className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white backdrop-blur-md"
-      onClick={() => setShowShare(true)}
+      onClick={() => {
+        if (!event) return;
+        // Public link only: the QR upload token never travels in a shared URL.
+        const place = event.venue_place?.name;
+        share({ kind: 'event', eventId: event.id, text: `${event.name}${place ? ` en ${place}` : ''}. ¿Te vienes?` });
+      }}
     >
       <IconShare size={19} />
     </button>
@@ -914,7 +919,7 @@ const EventDetail: React.FC = () => {
         </Modal>
       ) : null}
 
-      <ShareSheet isOpen={showShare} onClose={() => setShowShare(false)} link={shareUrl} />
+      <ShareSheet isOpen={Boolean(shareLink)} onClose={closeShare} link={shareLink} />
       <UploadsSheet isOpen={uploadsOpen} onClose={() => setUploadsOpen(false)} eventId={id} />
     </AppShell>
   );

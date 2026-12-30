@@ -12,6 +12,22 @@ if (keystorePropsFile.exists()) {
 def signingValue = { String prop, String env -> System.getenv(env) ?: keystoreProps.getProperty(prop) }
 def releaseStoreFile = signingValue('storeFile', 'ANDROID_KEYSTORE_PATH')
 
+// Android App Links: the host of the public site, whose shared-concert links
+// (https://<host>/c/…) and concert QRs (/upload) open in the app. Same value
+// as the web build (VITE_PUBLIC_SITE_URL, the PUBLIC_SITE_URL repo variable);
+// the default is the one in src/shared/siteUrl.ts. The host only verifies
+// once /.well-known/assetlinks.json is published (docs/runbooks.md).
+def appLinksHost = 'livespace-dusky.vercel.app'
+def publicSiteUrl = System.getenv('VITE_PUBLIC_SITE_URL') ?: System.getenv('PUBLIC_SITE_URL')
+if (publicSiteUrl) {
+    try {
+        def host = new URI(publicSiteUrl.trim()).host
+        if (host) appLinksHost = host
+    } catch (Exception ignored) {
+        logger.warn("PUBLIC_SITE_URL is not a URL; App Links keep ${appLinksHost}")
+    }
+}
+
 android {
     namespace = "com.livespace.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -23,6 +39,7 @@ android {
         versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
         versionName System.getenv('VERSION_NAME') ?: "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [appLinksHost: appLinksHost]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -69,6 +86,8 @@ dependencies {
     implementation "androidx.media3:media3-muxer:$media3Version"
     // Wrapped import OCR (TextScanPlugin); unbundled model from Play Services.
     implementation "com.google.android.gms:play-services-mlkit-text-recognition:$mlkitTextRecognitionVersion"
+    // Play Install Referrer: which shared concert an install came from (InstallReferrerPlugin).
+    implementation "com.android.installreferrer:installreferrer:$installReferrerVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

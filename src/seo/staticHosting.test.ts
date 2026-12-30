@@ -36,6 +36,19 @@ describe('buildVercelConfig', () => {
     expect(config).not.toHaveProperty('redirects');
   });
 
+  it('serves a shared concert that has no prerendered page from the generic one', () => {
+    const shared = buildVercelConfig({
+      movedRoutes: ['/discover'],
+      movedPage: '/movido/index.html',
+      fallbackPages: [{ route: '/c/*', page: '/c/index.html' }],
+    });
+    expect(shared.rewrites).toEqual([
+      { source: '/c/:path*/', destination: '/c/index.html' },
+      { source: '/c/:path*', destination: '/c/index.html' },
+      { source: '/discover/', destination: '/movido/index.html' },
+    ]);
+  });
+
   it('keeps immutable assets and the security headers', () => {
     expect(config.headers).toEqual([
       { source: '/assets/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },

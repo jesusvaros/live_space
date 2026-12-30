@@ -47,6 +47,31 @@
                 <data android:scheme="com.livespace.app" android:host="join" />
             </intent-filter>
 
+            <!-- A shared concert from the public /c/<id> page («Abrir en la app»):
+                 com.livespace.app://c/<id>?de=<username> (src/shared/shareLinks.ts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.livespace.app" android:host="c" />
+            </intent-filter>
+
+            <!-- Android App Links: https://<public site>/c/<id> (a shared concert) and
+                 /upload (a concert QR) open here without passing through the browser.
+                 The host comes from app/build.gradle (appLinksHost). Android only
+                 trusts it once https://<host>/.well-known/assetlinks.json lists this
+                 app's signing certificate (docs/runbooks.md); until then the links
+                 open the web page, which hands over with the custom scheme above. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${appLinksHost}" />
+                <data android:pathPrefix="/c/" />
+                <data android:pathPrefix="/upload" />
+            </intent-filter>
+
             <!-- Share sheet: Instagram/TikTok/YouTube -> Compartir -> Live Space.
                  The link arrives as EXTRA_TEXT; @capgo/capacitor-share-target hands it to
                  src/features/socialImport/ShareTargetListener.tsx, which opens /importar. -->

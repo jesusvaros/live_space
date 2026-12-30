@@ -206,6 +206,47 @@ la ejecución. Alta, una sola vez, desde la raíz del repo:
 9. Opcionales: variables del repo `VITE_CONTACT_EMAIL` (botón «Pide tu QR») y,
    cuando la app esté publicada, `VITE_ANDROID_URL` y `VITE_IOS_URL`.
 
+## Enlaces compartidos: abrir la app directamente (paso humano)
+
+Un concierto compartido es `https://<sitio>/c/<id>?de=<usuario>`. Todo funciona
+ya sin este paso (el enlace abre la web y «Abrir en la app» pasa el relevo),
+pero para que Android abra **la app directamente** al tocar el enlace hay que
+publicar la huella del certificado con el que Google firma la app. Es un dato
+público, pero solo lo ve el propietario:
+
+1. Play Console → Live Space → **Integridad de la app** → Firma de apps →
+   «Certificado de la clave de firma de la app» → copiar la **huella SHA-256**
+   (`AA:BB:…`, 32 pares). Es la de *firma de apps*, no la de subida. Para probar
+   también builds locales de depuración se puede añadir la del keystore de
+   debug, separada por una coma.
+2. `gh variable set ANDROID_CERT_SHA256 --body "AA:BB:…"`
+3. `gh workflow run publish-web.yml`. El build escribe
+   `/.well-known/assetlinks.json` (el log dice `"appLinks":true`). Comprobar:
+   `curl https://<sitio>/.well-known/assetlinks.json`.
+4. En un móvil con la app de Play: `adb shell pm verify-app-links --re-verify
+   com.livespace.app` y, pasado un minuto, `adb shell pm get-app-links
+   com.livespace.app` debe decir `verified` junto al dominio. Android verifica
+   al instalar: una app ya instalada puede tardar o necesitar reinstalarse.
+
+El dominio del filtro de la app sale de la variable `PUBLIC_SITE_URL` al
+compilar (`appLinksHost` en `android/app/build.gradle`; por defecto
+`livespace-dusky.vercel.app`). **Si cambia el dominio**: cambiar la variable,
+publicar la web y sacar una versión nueva de la app; los enlaces ya compartidos
+con el dominio antiguo siguen abriendo su web mientras ese dominio exista.
+
+Instalación desde el enlace: «Descargar en Google Play» lleva el concierto en
+`referrer=` y la app lo lee en su primer arranque. Mientras la app esté en
+**prueba interna**, quien recibe el enlace tiene que estar en la lista de
+testers para poder instalarla; el enlace de alta de testers
+(`play.google.com/apps/internaltest/…`) no conserva el `referrer`, así que el
+amigo debe aceptar primero la invitación y después abrir el enlace compartido.
+Con `VITE_ANDROID_URL` definida se usa esa ficha de Play (si es un enlace
+`play.google.com/store/apps/details?id=…`).
+
+iPhone: cuando exista la app, añadir `/c/*` a `apple-app-site-association`
+(mismo archivo que el QR, abajo). La App Store no tiene «referrer» de
+instalación: quien instale desde el enlace tendrá que volver a tocarlo.
+
 ## QR de concierto: abrir la app desde la cámara (paso humano)
 
 El QR de cada concierto apunta a `https://<sitio>/upload?qr=<token>`. Hoy, al
@@ -218,17 +259,15 @@ entiende tanto ese esquema como `https://<sitio>/upload` (`uploadDeepLinkPath`).
 Para que el QR abra la app directamente, sin pasar por la web, hay que dar de
 alta los enlaces verificados una vez fijado el dominio definitivo:
 
-1. **Android App Links.** Publicar `site-public/.well-known/assetlinks.json` con
-   el paquete `com.livespace.app` y el SHA-256 del certificado de firma de
-   Play (Play Console → Integridad de la app). Añadir en `AndroidManifest.xml`
-   un `intent-filter` con `android:autoVerify="true"`, `scheme="https"`, el
-   host del dominio y `pathPrefix="/upload"`. Comprobar con
-   `adb shell pm get-app-links com.livespace.app`.
+1. **Android App Links.** El filtro de `AndroidManifest.xml` ya incluye
+   `/upload` (junto a `/c/`): basta con publicar la huella, como en
+   [Enlaces compartidos](#enlaces-compartidos-abrir-la-app-directamente-paso-humano).
+   Comprobar con `adb shell pm get-app-links com.livespace.app`.
 2. **iOS Universal Links.** Publicar
    `site-public/.well-known/apple-app-site-association` (sin extensión, JSON,
    `Content-Type: application/json`, ya puesto en `vercel.json`) con
    `applinks.details[].appIDs = ["<TEAMID>.com.livespace.app"]` y
-   `components: [{ "/": "/upload*" }]`. En Xcode → Signing & Capabilities →
+   `components: [{ "/": "/upload*" }, { "/": "/c/*" }]`. En Xcode → Signing & Capabilities →
    Associated Domains: `applinks:<dominio>`. Requiere la cuenta de Apple
    Developer.
 3. Probar con un QR impreso en ambos sistemas, con la app instalada y sin ella.

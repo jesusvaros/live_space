@@ -25,6 +25,7 @@ const ShareSheet: React.FC<ShareSheetProps> = ({ isOpen, onClose, link, kind = '
     try {
       await navigator.clipboard.writeText(link);
       track('share_link', { kind, method: 'copy' });
+      track('share_created', { kind, method: 'copy' });
       setMessage('Enlace copiado.');
     } catch {
       setMessage('No se pudo copiar. Mantén pulsado para copiarlo.');

@@ -15,4 +15,5 @@ ext {
     cordovaAndroidVersion = '14.0.1'
     media3Version = '1.11.1'
     mlkitTextRecognitionVersion = '19.0.1'
+    installReferrerVersion = '2.2'
 }
