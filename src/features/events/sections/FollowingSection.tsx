@@ -8,6 +8,7 @@ import { getPrimaryArtistName } from '../utils';
 import HomeSectionHeader from './HomeSectionHeader';
 import HomeSectionSkeleton from './HomeSectionSkeleton';
 import { nextConcertById, orderByNextConcert } from '../followedOrder';
+import { TIME_TBC_LABEL } from '../upcomingListing';
 
 type FollowingSectionProps = {
   events: EventListItem[];
@@ -166,7 +167,7 @@ const FollowingSection: React.FC<FollowingSectionProps> = ({ events, entities, s
                     <span className="w-[54px] text-center font-poster text-[30px] leading-[0.9]">Hoy</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-display text-base font-bold">{artist} en {venue}</span>
-                      <span className="text-[13px]">{time(startsAt)} · {reason}</span>
+                      <span className="text-[13px]">{event.time_tbc ? TIME_TBC_LABEL : time(startsAt)} · {reason}</span>
                     </span>
                     <Chevron />
                   </button>

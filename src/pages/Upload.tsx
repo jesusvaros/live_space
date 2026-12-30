@@ -62,14 +62,15 @@ const clock = (date: Date | null) =>
 const duration = (seconds: number | undefined) =>
   seconds && Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${pad(Math.round(seconds % 60))}` : null;
 
-const eventWhen = (iso: string) => {
-  const date = new Date(iso);
+/** «Hoy, 21:30»; just the day when the concert's time was never announced (time_tbc). */
+const eventWhen = (event: Pick<EventListItem, 'starts_at' | 'time_tbc'>) => {
+  const date = new Date(event.starts_at);
   const today = new Date();
   const yesterday = new Date(today.getTime() - DAY_MS);
-  const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  if (date.toDateString() === today.toDateString()) return `Hoy, ${time}`;
-  if (date.toDateString() === yesterday.toDateString()) return `Ayer, ${time}`;
-  return `${date.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')}, ${time}`;
+  const time = event.time_tbc ? '' : `, ${date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+  if (date.toDateString() === today.toDateString()) return `Hoy${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `Ayer${time}`;
+  return `${date.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')}${time}`;
 };
 
 const eventTitle = (event: EventListItem) =>
@@ -176,7 +177,7 @@ const QrWelcome: React.FC<{
               <p className="m-0 mt-2 text-base font-semibold text-app-ink">
                 {[venue?.name, venue?.city].filter(Boolean).join(' · ')}
               </p>
-              <p className="m-0 mt-0.5 text-sm text-[#c9c5bd]">{eventWhen(event.starts_at)}</p>
+              <p className="m-0 mt-0.5 text-sm text-[#c9c5bd]">{eventWhen(event)}</p>
             </>
           ) : error ? null : (
             <p className="mt-3 flex items-center gap-2 text-sm text-white/70">
@@ -877,7 +878,7 @@ const Upload: React.FC = () => {
                 <>
                   <p className="font-mono text-[11px] font-semibold uppercase text-app-accent">Concierto</p>
                   <p className="mt-0.5 truncate font-display text-base font-bold text-app-ink">{eventTitle(event)}</p>
-                  <p className="mt-0.5 text-[13px] text-[#c9c5bd]">{eventWhen(event.starts_at)}</p>
+                  <p className="mt-0.5 text-[13px] text-[#c9c5bd]">{eventWhen(event)}</p>
                 </>
               ) : (
                 <p className="flex min-h-[60px] items-center gap-2 text-sm text-white/70">

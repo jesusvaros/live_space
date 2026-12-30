@@ -10,6 +10,7 @@ import CoverImage from '../../../components/ui/CoverImage';
 import HomeSectionHeader from './HomeSectionHeader';
 import HomeSectionSkeleton from './HomeSectionSkeleton';
 import { IconHeart } from '../../../components/icons';
+import { TIME_TBC_LABEL } from '../upcomingListing';
 
 type ForYouSectionProps = {
   events: EventListItem[];
@@ -26,9 +27,10 @@ const MAX_ITEMS = 6;
 
 type Pick = { event: EventListItem; score: number; reason: string; startsAt: number };
 
-const dateLabel = (startsAt: number) => {
+const dateLabel = (startsAt: number, timeTbc = false) => {
   const date = new Date(startsAt);
-  const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  // No time announced yet (time_tbc): never the 20:00 it is anchored at.
+  const time = timeTbc ? TIME_TBC_LABEL : date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   if (date.toDateString() === new Date().toDateString()) return `Hoy · ${time}`;
   return `${date.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '')} · ${time}`;
 };
@@ -140,7 +142,7 @@ const ForYouSection: React.FC<ForYouSectionProps> = ({ events, city, entities, t
                     />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-mono text-[11px] font-semibold uppercase text-app-accent">{dateLabel(startsAt)}</span>
+                    <span className="block font-mono text-[11px] font-semibold uppercase text-app-accent">{dateLabel(startsAt, event.time_tbc === true)}</span>
                     <span className="block truncate font-display text-base font-bold text-app-ink">{artist}</span>
                     <span className="block truncate text-[13px] text-[#c9c5bd]">
                       {event.venue_place?.name || city} · {reason}

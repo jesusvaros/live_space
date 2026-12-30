@@ -7,7 +7,7 @@ import { SEARCH_KINDS } from './discoverSearch.service';
 const KEY = 'live_space.search.recent';
 const MAX = 8;
 
-export type RecentSearch = Pick<SearchHit, 'kind' | 'id' | 'title' | 'subtitle' | 'city' | 'imageUrl' | 'startsAt'>;
+export type RecentSearch = Pick<SearchHit, 'kind' | 'id' | 'title' | 'subtitle' | 'city' | 'imageUrl' | 'startsAt' | 'timeTbc'>;
 
 const str = (value: unknown): string | null => (typeof value === 'string' && value ? value : null);
 
@@ -27,6 +27,7 @@ const parse = (raw: string | null): RecentSearch[] => {
       city: str(item.city),
       imageUrl: str(item.imageUrl),
       startsAt: str(item.startsAt),
+      ...(item.timeTbc === true ? { timeTbc: true } : {}),
     }));
 };
 
@@ -58,6 +59,7 @@ export const rememberSearch = (hit: RecentSearch): RecentSearch[] => {
     city: hit.city,
     imageUrl: hit.imageUrl,
     startsAt: hit.startsAt,
+    ...(hit.timeTbc ? { timeTbc: true } : {}),
   };
   const rest = readRecentSearches().filter(item => !(item.kind === hit.kind && item.id === hit.id));
   return write([entry, ...rest].slice(0, MAX));

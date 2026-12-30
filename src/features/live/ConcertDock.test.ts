@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLive, ticketIsLive } from './ConcertDock';
+import { isLive, reminderAt, ticketIsLive } from './ConcertDock';
 
 const HOUR = 60 * 60 * 1000;
 const start = Date.parse('2026-11-24T21:00:00Z');
@@ -35,5 +35,26 @@ describe('ticketIsLive', () => {
     expect(ticketIsLive({ startsAt }, at('2026-12-01T18:00:00Z'))).toBe(true);
     expect(ticketIsLive({ startsAt }, at('2026-12-02T03:00:00Z'))).toBe(true);
     expect(ticketIsLive({ startsAt }, at('2026-12-02T03:01:00Z'))).toBe(false);
+  });
+});
+
+describe('a concert without an announced time (time_tbc)', () => {
+  // Anchored at 20:00 of its day, on this machine's clock.
+  const anchor = new Date(2026, 11, 1, 20, 0, 0);
+  const startsAt = anchor.toISOString();
+  const local = (hour: number, minute = 0) => new Date(2026, 11, 1, hour, minute, 0).getTime();
+
+  it('reminds at noon that day, not half an hour before a made-up 20:00', () => {
+    expect(reminderAt({ startsAt, timeTbc: true }).getTime()).toBe(local(12));
+    expect(reminderAt({ startsAt }).getTime()).toBe(local(19, 30));
+  });
+
+  it('has the ticket and the merch code at hand from noon', () => {
+    expect(ticketIsLive({ startsAt, timeTbc: true }, local(11, 59))).toBe(false);
+    expect(ticketIsLive({ startsAt, timeTbc: true }, local(12))).toBe(true);
+    expect(ticketIsLive({ startsAt }, local(12))).toBe(false);
+    const tbcOrder = { expiresAt: null, event: { name: 'Lobo', startsAt, timeTbc: true, endsAt: null, venueName: null, city: null } };
+    expect(isLive(tbcOrder, local(13))).toBe(true);
+    expect(isLive({ ...tbcOrder, event: { ...tbcOrder.event, timeTbc: false } }, local(13))).toBe(false);
   });
 });

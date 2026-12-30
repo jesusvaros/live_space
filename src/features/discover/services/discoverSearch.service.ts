@@ -21,6 +21,8 @@ export type SearchHit = {
   imageUrl: string | null;
   /** Concerts only. */
   startsAt: string | null;
+  /** Concerts only: the day is known, the time is not (never show startsAt's hour). */
+  timeTbc?: boolean;
   /** Artists and venues: concerts still to come. */
   upcoming: number | null;
   /** 0–110, comparable between kinds. */
@@ -66,6 +68,7 @@ export const mapSearchRows = (raw: unknown): SearchHit[] => {
       city: text(row.city),
       imageUrl: text(row.image_url),
       startsAt: text(row.starts_at),
+      ...(row.time_tbc === true ? { timeTbc: true } : {}),
       upcoming: typeof row.upcoming === 'number' ? row.upcoming : null,
       score: typeof row.score === 'number' ? row.score : 0,
     }));
@@ -150,7 +153,7 @@ export const legacySearch = async (query: string, kind: SearchKind | null, limit
     const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const { data, error } = await supabase
       .from('events')
-      .select('id,name,starts_at,city,venue_place:venue_places!events_venue_place_id_fkey(name,city)')
+      .select('id,name,starts_at,time_tbc,city,venue_place:venue_places!events_venue_place_id_fkey(name,city)')
       .eq('status', 'published')
       .gte('starts_at', since)
       .ilike('name', pattern)
@@ -167,6 +170,7 @@ export const legacySearch = async (query: string, kind: SearchKind | null, limit
         city: row.city ?? venue?.city ?? null,
         imageUrl: null,
         startsAt: row.starts_at,
+        ...(row.time_tbc === true ? { timeTbc: true } : {}),
         upcoming: null,
         score: matchTier(row.name, q),
       };

@@ -29,6 +29,9 @@ const isHttpUrl = (value: string) => {
 const EventEditForm: React.FC<EventEditFormProps> = ({ event, subjectId, onSaved }) => {
   const [name, setName] = useState(event.name);
   const [startsAt, setStartsAt] = useState(toDatetimeLocalValue(new Date(event.starts_at)));
+  // «Hora por confirmar»: the 20:00 in the field is only a placeholder until
+  // someone says the time (by changing it, or by ticking that it is right).
+  const [timeConfirmed, setTimeConfirmed] = useState(false);
   const [ticketUrl, setTicketUrl] = useState(event.ticket_url || '');
   const [imageUrl, setImageUrl] = useState(event.image_url || '');
   const [uploading, setUploading] = useState(false);
@@ -62,6 +65,7 @@ const EventEditForm: React.FC<EventEditFormProps> = ({ event, subjectId, onSaved
     const updates: Parameters<typeof eventManagementService.updateEvent>[1] = {};
     if (trimmedName !== event.name) updates.name = trimmedName;
     if (starts.getTime() !== new Date(event.starts_at).getTime()) updates.starts_at = starts.toISOString();
+    if (event.time_tbc && (timeConfirmed || updates.starts_at)) updates.time_tbc = false;
     if ((ticket || null) !== (event.ticket_url || null)) updates.ticket_url = ticket || null;
     if ((imageUrl || null) !== (event.image_url || null)) updates.image_url = imageUrl || null;
     if (event.ends_at && updates.starts_at && new Date(event.ends_at) <= starts) {
@@ -97,6 +101,17 @@ const EventEditForm: React.FC<EventEditFormProps> = ({ event, subjectId, onSaved
         <span className="text-sm font-semibold">Día y hora</span>
         <input type="datetime-local" className={fieldClass} value={startsAt} onChange={e => setStartsAt(e.target.value)} />
       </label>
+      {event.time_tbc ? (
+        <div className="flex flex-col gap-2 text-[13px] text-white/70">
+          <p className="m-0">
+            Hora por confirmar: no sabemos a qué hora empieza y la app no enseña ninguna. Pon la hora real y guarda.
+          </p>
+          <label className="flex min-h-[44px] items-center gap-2.5 text-app-ink">
+            <input type="checkbox" className="h-5 w-5" checked={timeConfirmed} onChange={e => setTimeConfirmed(e.target.checked)} />
+            <span>La hora de arriba es la buena</span>
+          </label>
+        </div>
+      ) : null}
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">Enlace de entradas</span>
         <input

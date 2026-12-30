@@ -16,7 +16,7 @@ const CHUNK = 100;
 const PAGE = 1000;
 
 const EVENT_SELECT = `
-  id,name,starts_at,ends_at,city,venue_place_id,festival_id,created_at,published_at,
+  id,name,starts_at,time_tbc,ends_at,city,venue_place_id,festival_id,created_at,published_at,
   venue_place:venue_places!events_venue_place_id_fkey (name,city),
   event_artists (billing_order,artist_id,artist:artists!event_artists_artist_id_fkey (name))
 `;
@@ -61,6 +61,7 @@ export const toEventInfo = (row: Row): EventInfo => {
     id: String(row.id),
     name: String(row.name ?? ''),
     startsAt: row.starts_at,
+    ...(row.time_tbc === true ? { timeTbc: true } : {}),
     endsAt: row.ends_at ?? null,
     city: row.city || row.venue_place?.city || null,
     venueName: row.venue_place?.name ?? null,

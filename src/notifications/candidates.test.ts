@@ -68,6 +68,20 @@ describe('concert_day and upload_reminder', () => {
     });
   });
 
+  it('a concert without a time is reminded that day, with no made-up hour', () => {
+    // time_tbc: starts_at is only an anchor (20:00 in Madrid).
+    const tbc = ev('ev1', { startsAt: '2026-11-14T19:00:00Z', timeTbc: true });
+    const [notice, ...rest] = build({ user: user({ attendance: [{ eventId: 'ev1', status: 'going' }] }), now: dayOf, list: [tbc] });
+    expect(rest).toEqual([]);
+    expect(notice).toMatchObject({
+      type: 'concert_day',
+      title: 'Hoy: Morat en La Riviera',
+      body: 'La hora aún no está confirmada: mírala antes de salir.',
+      route: '/event/ev1',
+    });
+    expect(`${notice.title} ${notice.body}`).not.toMatch(/\d{1,2}:\d{2}/);
+  });
+
   it('nothing for «Me interesa», nor once it started', () => {
     expect(build({ user: user({ attendance: [{ eventId: 'ev1', status: 'interested' }] }), now: dayOf, list: [concert] })).toEqual([]);
     const late = new Date('2026-11-14T21:00:00Z');

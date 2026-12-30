@@ -33,6 +33,7 @@ import { useOwnPostPublished } from '../features/moments/livePosts';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
 import { useStartUpload } from '../features/upload/UploadLauncher';
+import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 
 // How far back a managed artist's or venue's concert list goes.
 const MANAGED_HISTORY_DAYS = 180;
@@ -484,7 +485,9 @@ const Profile: React.FC = () => {
                 <span className="block font-mono text-[11px] font-semibold uppercase text-app-accent">
                   {(() => {
                     const date = new Date(nextConcert.starts_at);
-                    const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+                    const time = nextConcert.time_tbc
+                      ? TIME_TBC_LABEL
+                      : date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
                     return date.toDateString() === new Date().toDateString()
                       ? `Hoy · ${time}`
                       : `${date.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '')} · ${time}`;
