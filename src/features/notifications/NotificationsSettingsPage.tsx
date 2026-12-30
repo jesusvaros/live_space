@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import type { PushPermission } from '@jesusvaros/app-kit/push';
-import { IconBell, IconCalendar, IconCamera, IconCheckCircle, IconClock, IconPlay, IconShield, IconTicket } from '../../components/icons';
+import { IconBell, IconCalendar, IconCamera, IconCheckCircle, IconClock, IconHeart, IconPlay, IconShield, IconTicket, IconUser } from '../../components/icons';
 import Button from '../../components/ui/Button';
 import {
   NOTIFICATION_TYPE_LABELS,
@@ -26,6 +26,8 @@ const TYPE_ICONS: Record<NotificationType, React.ReactNode> = {
   new_moments: <IconPlay size={18} />,
   followed_new_concert: <IconBell size={18} />,
   suggestion_imported: <IconCheckCircle size={18} />,
+  friends_plans: <IconUser size={18} />,
+  social_activity: <IconHeart size={18} />,
 };
 
 const PERMISSION_LABELS: Record<PushPermission, string> = {
@@ -134,7 +136,7 @@ const NotificationsSettingsPage: React.FC = () => {
           />
         </SettingsItem>
       </SettingsGroup>
-      <SettingsHelp>Solo avisos de tus conciertos. Nunca publicidad.</SettingsHelp>
+      <SettingsHelp>Solo avisos de tus conciertos y de la gente que sigues. Nunca publicidad.</SettingsHelp>
 
       <SettingsGroup label="Permiso del sistema">
         <SettingsItem icon={<IconShield size={18} />} title="En este móvil" value={PERMISSION_LABELS[permission]} />

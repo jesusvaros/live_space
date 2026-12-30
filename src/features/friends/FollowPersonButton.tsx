@@ -3,6 +3,7 @@ import { socialService } from '../../services/social.service';
 import { followLabel, type Relation } from '../../services/friends.service';
 import { notifyFollowsChanged } from './followsChanged';
 import { track } from '../analytics/analytics';
+import { offerNotifications } from '../notifications/offer';
 
 // Follow / unfollow a person. Filled while you don't follow them (the action),
 // outlined once you do; «Amigos» when you follow each other.
@@ -25,6 +26,8 @@ const FollowPersonButton: React.FC<{
         await socialService.follow(mySubjectId, theirSubjectId);
         track('follow', { kind: 'profile' });
         onChange({ ...relation, iFollow: true });
+        // Their plans and moments are worth a notice: offer it now, never on app open.
+        void offerNotifications('friend');
       }
       notifyFollowsChanged();
     } catch {

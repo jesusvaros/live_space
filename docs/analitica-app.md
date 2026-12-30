@@ -56,9 +56,9 @@ error, nunca el mensaje), `notificationType`.
 | `sign_in_cancelled` | `provider` | AuthPanel (hoja nativa cancelada) |
 | `auth_prompt_shown` / `auth_prompt_dismissed` / `auth_prompt_done` | `source` (`action`, `reels`…) | Hoja de cuenta (`AuthSheetHost`, `askForAccount`, `reelNudge`) |
 | `sign_out` | — | AuthContext.signOut |
-| `push_prompt` | `trigger` (`going`, `follow`, `merch`, `settings`), `step` (`explainer` \| `system`) | offer.ts, Ajustes → Notificaciones |
+| `push_prompt` | `trigger` (`going`, `follow`, `friend`, `merch`, `settings`), `step` (`explainer` \| `system`) | offer.ts, Ajustes → Notificaciones |
 | `push_granted` / `push_denied` | `trigger`, `step` | ídem |
-| `notification_tapped` | `type` (`concert_day`…, `moment_nudge`, `concert_alert`), `source` (`push` \| `local`) | PushNotifications, momentNudge, concertAlerts |
+| `notification_tapped` | `type` (`concert_day`, `friend_going`, `new_moments`, `moment_liked`…, `moment_nudge`, `concert_alert`), `source` (`push` \| `local`) | PushNotifications, momentNudge, concertAlerts |
 | `upload_start` | `kind`, `bytes`, `native` | uploadQueue.enqueue |
 | `upload_done` | `kind`, `attempts`, `bytes`, `ms` (de «Publicar» al post), `provider` | uploadQueue |
 | `upload_retry` | `kind`, `reason` (código o `manual`), `status`, `attempts`, `provider` | uploadQueue |

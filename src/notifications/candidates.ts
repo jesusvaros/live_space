@@ -6,6 +6,7 @@
 // at 00:30 counts as the previous night.
 
 import { addDays, clockLabel, dateLabel, localParts, nightDate } from './time.js';
+import { socialCandidates } from './social.js';
 import type { EventInfo, Notice, SenderType, SuggestedProfile, UserData } from './types.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -19,6 +20,12 @@ export const WINDOWS: Record<SenderType, { from: number; to: number }> = {
   upload_reminder: { from: at(10), to: at(14) },
   suggestion_imported: { from: at(10), to: at(21) },
   followed_new_concert: { from: at(10), to: at(21) },
+  new_moments: { from: at(10), to: at(21) },
+  friend_going: { from: at(10), to: at(21) },
+  // Thursday evening only (social.ts checks the weekday).
+  weekend_plans: { from: at(17), to: at(21) },
+  moment_liked: { from: at(10), to: at(21) },
+  new_follower: { from: at(10), to: at(21) },
 };
 
 /** Lower goes first when several are due for the same person in one run. */
@@ -26,8 +33,13 @@ export const TYPE_ORDER: Record<SenderType, number> = {
   merch_pickup: 0,
   concert_day: 1,
   upload_reminder: 2,
-  suggestion_imported: 3,
-  followed_new_concert: 4,
+  new_moments: 3,
+  suggestion_imported: 4,
+  weekend_plans: 5,
+  friend_going: 6,
+  followed_new_concert: 7,
+  moment_liked: 8,
+  new_follower: 9,
 };
 
 /** New concerts of what you follow: only those announced this recently. */
@@ -311,6 +323,8 @@ export const buildCandidates = (input: CandidateInput): Notice[] => {
 
   const followed = followedConcerts(input).filter(event => !suggested.has(event.id));
   if (followed.length > 0) notices.push(followedNotice(user.profileId, followed, timezone));
+
+  notices.push(...socialCandidates(input));
 
   return notices.sort((left, right) => TYPE_ORDER[left.type] - TYPE_ORDER[right.type]);
 };

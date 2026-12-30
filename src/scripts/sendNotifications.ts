@@ -5,7 +5,8 @@
 //   npm run notifications:send -- --apply         → sends (FIREBASE_SERVICE_ACCOUNT required)
 //
 // Options:
-//   --only=<type>     concert_day | upload_reminder | merch_pickup | suggestion_imported | followed_new_concert
+//   --only=<type>     concert_day | upload_reminder | merch_pickup | suggestion_imported | followed_new_concert |
+//                     new_moments | weekend_plans | friend_going | moment_liked | new_follower
 //   --profile=<uuid>  only this person (e.g. a test on your own account)
 //   --limit=<n>       at most n notices sent in this run (default 500)
 //
@@ -27,7 +28,7 @@ import {
 } from '../notifications/fcm.js';
 import { decide, userTimezone, type Decision } from '../notifications/policy.js';
 import { loadSenderData } from '../notifications/load.js';
-import { SENDER_TYPES, type Notice, type SenderType } from '../notifications/types.js';
+import { NAMES_PEOPLE, SENDER_TYPES, type Notice, type SenderType } from '../notifications/types.js';
 import { Logger } from '../utils/logger.js';
 
 const logger = new Logger(env.logLevel, { script: 'sendNotifications' });
@@ -73,6 +74,7 @@ const run = async () => {
     }
     throw error;
   }
+  if (loaded.socialError) logger.warn('Social notices skipped: could not read their data', { code: loaded.socialError });
   logger.info('Loaded', { ...loaded.stats, users: loaded.users.length, apply, only: only ?? 'all', profile: profileArg ? redactId(profileArg) : 'all' });
 
   // Decide per person.
@@ -103,9 +105,10 @@ const run = async () => {
       .map(decision => ({
         profile: redactId(decision.notice.profileId),
         decision: decision.send ? 'send' : decision.reason,
-        title: decision.notice.title,
-        body: decision.notice.body,
-        route: decision.notice.route,
+        // Social notices name people: the log only says that one exists.
+        ...(NAMES_PEOPLE.has(type)
+          ? { title: '(nombra a personas: no se registra)', route: decision.notice.route.replace(/[0-9a-f-]{36}/gi, ':id') }
+          : { title: decision.notice.title, body: decision.notice.body, route: decision.notice.route }),
       }));
     logger.info(`Type ${type}`, { ...byType[type], samples });
   }
@@ -196,6 +199,7 @@ const payloadOf = (notice: Notice) => ({
   route: notice.route,
   channel: notice.channel,
   event_ids: notice.eventIds,
+  ...(notice.memoryKeys ? { keys: notice.memoryKeys.slice(0, 200) } : {}),
 });
 
 run().catch(error => {

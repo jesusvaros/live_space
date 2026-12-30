@@ -10,7 +10,12 @@ export const NOTIFICATION_TYPES = [
   'new_moments',
   'followed_new_concert',
   'suggestion_imported',
+  'friends_plans',
+  'social_activity',
 ] as const;
+
+/** Added after the table existed (migration 20261231140100): a save retries without them if the columns are missing. */
+export const LATER_NOTIFICATION_TYPES: readonly NotificationType[] = ['friends_plans', 'social_activity'];
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -30,6 +35,8 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, { title: string;
   new_moments: { title: 'Momentos nuevos', help: 'Cuando el público sube momentos de un concierto al que fuiste.' },
   followed_new_concert: { title: 'Conciertos nuevos', help: 'Cuando un artista, sala o festival que sigues anuncia uno.' },
   suggestion_imported: { title: 'Conciertos que nos pasas', help: 'Cuando añadimos un concierto del que nos enviaste el link.' },
+  friends_plans: { title: 'Planes de quien sigues', help: 'Cuando alguien que sigues va a un concierto, y un resumen del finde los jueves.' },
+  social_activity: { title: 'Seguidores y ♥', help: 'Cuando alguien te sigue o le gusta un momento tuyo.' },
 };
 
 export const DEFAULT_PREFS: NotificationPrefs = {
@@ -41,6 +48,8 @@ export const DEFAULT_PREFS: NotificationPrefs = {
     new_moments: true,
     followed_new_concert: true,
     suggestion_imported: true,
+    friends_plans: true,
+    social_activity: true,
   },
   quietStart: '23:00',
   quietEnd: '09:00',

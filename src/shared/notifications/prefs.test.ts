@@ -74,6 +74,8 @@ describe('rowFromPrefs', () => {
       new_moments: true,
       followed_new_concert: true,
       suggestion_imported: true,
+      friends_plans: true,
+      social_activity: true,
       quiet_start: '07:05',
       quiet_end: '09:00',
       daily_limit: 3,

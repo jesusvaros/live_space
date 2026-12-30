@@ -159,8 +159,11 @@ sección a la lista y de la lista al perfil). Código en `src/features/settings/
 | 3 | **Cuenta**: email, método de acceso, cerrar sesión y Eliminar cuenta |
 | 4 | **Legal** (privacidad, condiciones, licencia, borrar cuenta: `/legal/<doc>`, en la app y sin sesión) y **Acerca de** (versión) |
 
-No hay sección de notificaciones: solo hay avisos locales que se activan al
-seguir o guardar y se gestionan en los ajustes del sistema.
+Ajustes → **Notificaciones** tiene un interruptor por tipo de aviso, incluidos
+los sociales: «Planes de quien sigues» («Ana va a Morat», el resumen del finde
+de los jueves), «Seguidores y ♥» y «Momentos nuevos» (lo que sube el público
+de un concierto al que fuiste). Qué se envía y cuándo:
+[Notificaciones](./notificaciones.md#avisos-sociales).
 
 ## Paridad
 
