@@ -4,27 +4,40 @@ import CoverImage from '../../components/ui/CoverImage';
 import LazyImage from '../../components/ui/LazyImage';
 import GeneratedPoster from '../../components/ui/GeneratedPoster';
 import VideoThumb from '../../components/ui/VideoThumb';
-import { IconChevronRight, IconPlay } from '../../components/icons';
+import { IconChevronRight, IconHeartFilled, IconPlay } from '../../components/icons';
+import Avatar from '../../components/ui/Avatar';
 import { momentStill } from '../../media/imageSize';
 import { useInView } from '../../shared/hooks/useInView';
 import { getEventCoverSources } from '../events/utils';
 import type { EventListItem } from '../events/types';
 import { fromPostRow, openMomentViewer, preloadMomentViewer } from '../moments/viewer';
+import { useFriendLikes } from '../friends/useFriendLikes';
+import { useViewerId } from '../../contexts/AuthContext';
+import { proofLabel } from '../friends/socialProof';
+import type { FriendLikes } from '../../services/friends.service';
 import { concertDateLabel, groupMomentsByConcert, lineupLabel, type MomentConcert, type ProfileMoment } from './profileLayout';
 
 
 const TILE_CSS_WIDTH = 120;
 
-type MomentTileProps = { moment: ProfileMoment; onSelect: () => void; featured?: 'big' | 'wide' | false; order: number };
+type MomentTileProps = {
+  moment: ProfileMoment;
+  onSelect: () => void;
+  featured?: 'big' | 'wide' | false;
+  order: number;
+  /** The people you follow who gave it a ♥. */
+  friendLikes?: FriendLikes;
+};
 
 // `featured`: the concert's first moment opens it big — 2×2 when three or
 // more follow (the small tiles set the row height), two columns wide when it
 // is the only one. Tiles fade up one after another.
-const MomentTile: React.FC<MomentTileProps> = ({ moment, onSelect, featured = false, order }) => {
+const MomentTile: React.FC<MomentTileProps> = ({ moment, onSelect, featured = false, order, friendLikes }) => {
   const isVideo = moment.media_type === 'video';
   // A third of the screen wide: that copy, not the 640 px one stored.
   const still = momentStill(moment, TILE_CSS_WIDTH);
-  const label = moment.caption || (isVideo ? 'Vídeo' : 'Foto');
+  const liked = friendLikes ? proofLabel('likes', friendLikes.friends.map(friend => friend.name), friendLikes.count) : '';
+  const label = [moment.caption || (isVideo ? 'Vídeo' : 'Foto'), liked].filter(Boolean).join('. ');
   // A video without a poster has its first frame read from the file itself:
   // only once the tile is really on screen, never for a whole gallery at once.
   const [tileRef, seen] = useInView<HTMLButtonElement>();
@@ -53,6 +66,14 @@ const MomentTile: React.FC<MomentTileProps> = ({ moment, onSelect, featured = fa
           className={`absolute right-1.5 top-1.5 flex items-center justify-center rounded-full bg-black/60 text-white ${featured ? 'h-8 w-8' : 'h-6 w-6'}`}
         >
           <IconPlay size={featured ? 15 : 12} />
+        </span>
+      ) : null}
+      {friendLikes ? (
+        // A face and a heart (shapes, no colour of its own): someone you
+        // follow liked it. Who, in words, is in the viewer.
+        <span aria-hidden data-friend-liked className="absolute bottom-1.5 left-1.5 flex items-center gap-1 bg-black/60 py-0.5 pl-0.5 pr-1.5 text-white">
+          <Avatar name={friendLikes.friends[0].name} src={friendLikes.friends[0].avatarUrl} className="h-5 w-5 text-[9px]" />
+          <IconHeartFilled size={11} />
         </span>
       ) : null}
     </button>
@@ -106,6 +127,14 @@ const MomentsByConcert: React.FC<MomentsByConcertProps> = ({ moments, cards }) =
       index: ordered.findIndex(moment => moment.id === id),
     });
 
+  // One request for the whole gallery, none when nobody else liked anything.
+  const viewerId = useViewerId();
+  const likedMoments = useMemo(
+    () => moments.map(moment => ({ id: moment.id, likes: moment.like_count, likedByMe: moment.liked_by_me === true })),
+    [moments],
+  );
+  const friendLikes = useFriendLikes(viewerId, likedMoments);
+
   useEffect(() => {
     if (moments.length > 0) preloadMomentViewer();
   }, [moments.length > 0]);
@@ -124,7 +153,7 @@ const MomentsByConcert: React.FC<MomentsByConcertProps> = ({ moments, cards }) =
             <div className="-mx-4 flex snap-x scroll-px-4 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
               {group.moments.map((moment, index) => (
                 <div key={moment.id} className="w-[calc((100%-0.75rem)/3)] shrink-0 snap-start">
-                  <MomentTile moment={moment} order={index} onSelect={() => open(moment.id)} />
+                  <MomentTile moment={moment} order={index} onSelect={() => open(moment.id)} friendLikes={friendLikes.get(moment.id)} />
                 </div>
               ))}
             </div>

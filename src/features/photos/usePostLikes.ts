@@ -30,5 +30,5 @@ export const usePostLikes = () => {
     return true;
   }, [userId, navigate, presentToast]);
 
-  return { likedIds, ready, signedIn: Boolean(userId), setLiked };
+  return { likedIds, ready, signedIn: Boolean(userId), userId, setLiked };
 };

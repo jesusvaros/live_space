@@ -14,6 +14,8 @@ import { likesShown } from '../../photos/likeCount';
 import { neighbourIndexes } from '../../photos/photoAlbums';
 import { deleteMyPost } from '../../photos/postCollections';
 import { usePostLikes } from '../../photos/usePostLikes';
+import FriendLikesLine from '../../friends/FriendLikesLine';
+import { useFriendLikes } from '../../friends/useFriendLikes';
 import ZoomablePhoto from '../../photos/ZoomablePhoto';
 import { ExternalMomentCard } from '../../socialImport';
 import { useViewerFollow } from './viewerFollow';
@@ -179,6 +181,13 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
   const blocked = useBlockedUserIds();
   const { likedIds, ready: likesReady, setLiked } = usePostLikes();
   const follow = useViewerFollow();
+  // Which of the people you follow liked each moment: one request for the
+  // whole list, none when nobody else liked any (or signed out).
+  const likedMoments = useMemo(
+    () => allMoments.map(item => ({ id: item.id, likes: item.likes, likedByMe: item.likedAtLoad })),
+    [allMoments],
+  );
+  const friendLikes = useFriendLikes(user?.id, likedMoments);
   // Blocking someone from here takes their moments out at once.
   const moments = useMemo(
     () => (blocked.size ? allMoments.filter(moment => !moment.userId || !blocked.has(moment.userId)) : allMoments),
@@ -499,6 +508,8 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
             </button>
             {item.songTitle ? <p className="m-0 min-w-0 flex-1 truncate pr-2 text-right text-[13px] font-semibold text-app-muted">♪ {item.songTitle}</p> : null}
           </div>
+
+          <FriendLikesLine likes={friendLikes.get(item.id)} className="px-3 pb-2" />
 
           {item.caption ? <Caption text={item.caption} /> : null}
 

@@ -53,11 +53,25 @@ describe('mapEventPage', () => {
 
   it('leaves personal fields empty for an anonymous viewer', () => {
     const page = mapEventPage({ setlist: [], schedule: null, can_manage: false, my_save: null, my_attendance: null, moment_count: 0 });
-    expect(page).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: 0 });
+    expect(page).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: 0, friends: [] });
+  });
+
+  it('carries the people you follow who are going, with what the list needs', () => {
+    const page = mapEventPage({
+      friends: [
+        { id: 'p1', subject_id: 's1', display_name: 'Ana García', username: 'ana', avatar_url: null, follows_me: true, status: 'going' },
+        { id: 'p2', subject_id: 's2', display_name: null, username: 'luis', avatar_url: 'https://img.test/l.jpg', follows_me: false, status: 'attended' },
+        { subject_id: 'broken' },
+      ],
+    });
+    expect(page.friends).toEqual([
+      { id: 'p1', subjectId: 's1', name: 'Ana García', username: 'ana', avatarUrl: null, followsMe: true, status: 'going' },
+      { id: 'p2', subjectId: 's2', name: '@luis', username: 'luis', avatarUrl: 'https://img.test/l.jpg', followsMe: false, status: 'attended' },
+    ]);
   });
 
   it('survives an empty or odd payload', () => {
-    expect(mapEventPage(null)).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: null });
+    expect(mapEventPage(null)).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: null, friends: [] });
     expect(mapEventPage({ my_attendance: 'maybe' }).attendance).toBeNull();
   });
 });
