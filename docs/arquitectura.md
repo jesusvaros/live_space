@@ -32,6 +32,14 @@ Mapa, reproductor, QR y administración se cargan de forma diferida. Las página
 no consultan Supabase directamente: usan servicios tipados para que permisos,
 errores, caché e instrumentación sean consistentes.
 
+Sesión y peticiones: supabase-js lee el token de cada petición tomando su
+cerrojo de sesión, y avisa de la sesión (`onAuthStateChange`: `SIGNED_IN` cada
+vez que la app vuelve del segundo plano, `TOKEN_REFRESHED` cada hora) con ese
+cerrojo cogido y esperando a quien escucha. Quien escucha (`AuthContext`) no
+puede esperar ahí ninguna petición: se quedaría esperándose a sí misma y
+pararía TODAS las demás (20 s de fichas «cargando» con buena conexión). El
+perfil se relee sin esperarlo; `tests/e2e/resumeRequests.spec.ts` lo vigila.
+
 Volver y pestañas: `src/app/useGoBack.ts` lleva el historial dentro de la app
 («Volver» va a la pantalla anterior; si se entró por un enlace o un QR, al
 destino de reserva de cada página). `src/app/scrollMemory.ts`, montado por
