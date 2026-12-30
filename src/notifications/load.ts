@@ -267,7 +267,9 @@ export const loadSenderData = async (supabase: SupabaseClient, { now, profileId 
   if (suggestionRows.length > 0) {
     const suggestedRows = await inChunks(
       suggestionRows.map(row => String(row.result_event_id)),
-      chunk => supabase.from('events').select(EVENT_SELECT).eq('status', 'published').gte('starts_at', now.toISOString()).in('id', chunk),
+      // Past ones too: a link to a concert that already happened is how its
+      // person gets to upload what they recorded (suggestedPastNotice).
+      chunk => supabase.from('events').select(EVENT_SELECT).eq('status', 'published').in('id', chunk),
     );
     const suggestedEvents = new Map(suggestedRows.map(row => [String(row.id), toEventInfo(row)]));
     for (const row of suggestionRows) {

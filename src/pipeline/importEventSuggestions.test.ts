@@ -91,11 +91,11 @@ describe('decideExtraction', () => {
     expect(decideExtraction(extractEventFromHtml(html, url), now)).toMatchObject({ action: 'stage' });
   });
 
-  it('a past concert fails', () => {
-    expect(decideExtraction(extractEventFromHtml(html, url), new Date('2026-11-16T00:00:00Z'))).toEqual({
-      action: 'failed',
-      error: 'past-event',
-    });
+  it('a concert that already happened is staged too, up to 18 months back', () => {
+    const extraction = extractEventFromHtml(html, url);
+    expect(decideExtraction(extraction, new Date('2026-11-16T00:00:00Z'))).toMatchObject({ action: 'stage' });
+    expect(decideExtraction(extraction, new Date('2028-05-01T00:00:00Z'))).toMatchObject({ action: 'stage' });
+    expect(decideExtraction(extraction, new Date('2028-06-01T00:00:00Z'))).toEqual({ action: 'failed', error: 'event-too-old' });
   });
 
   it('review keeps the OpenGraph title for the reviewer', () => {
@@ -159,6 +159,80 @@ describe('staged suggestion through the normal pipeline', () => {
       const { normalizedEvent } = normalizeStagingEvent(row, owner);
       expect(decideByConfidence(normalizedEvent, buildDecisionContext(row, owner, now))).toMatchObject(expected);
     }
+  });
+});
+
+describe('a link to a concert that already happened', () => {
+  // The tester's case: the ticket page of a stadium concert, sent weeks later.
+  const now = new Date('2026-12-30T10:00:00Z');
+  const pageUrl = 'https://www.ticketmaster.es/event/los-imaginarios-gira-estadios-entradas/990011';
+  const extraction = extractEventFromHtml(readFixture('suggestions/past-ticket-page.html'), pageUrl);
+  if (extraction.kind !== 'event') throw new Error('fixture must extract');
+  const decision = decideExtraction(extraction, now);
+  if (decision.action !== 'stage') throw new Error('a past concert must be staged');
+
+  const stagingFor = (owner: ScrapeSource, capturedAt = now): StagingEventRecord => ({
+    ...buildStagingRow(owner, 'run-1', toRawScrapedEvent(decision.event, pageUrl)),
+    id: 'stg-past',
+    normalized_payload: null,
+    confidence: null,
+    review_status: 'pending',
+    published_event_id: null,
+    processing_error: null,
+    created_at: capturedAt.toISOString(),
+    updated_at: capturedAt.toISOString(),
+  });
+
+  it('is read like any ticket page: its date, venue and artist', () => {
+    expect(stagingFor(trustedSuggestions)).toMatchObject({
+      source_url: pageUrl,
+      source_event_id: pageUrl,
+      extracted_title: 'Los Imaginarios - Gira Estadios',
+      extracted_starts_at: '2026-11-13T20:00:00.000Z',
+      extracted_venue_name: 'Estadio de La Cartuja',
+      extracted_city: 'Sevilla',
+      extracted_artist_names: ['Los Imaginarios'],
+    });
+    const { normalizedEvent } = normalizeStagingEvent(stagingFor(trustedSuggestions), trustedSuggestions);
+    // The identity the dedupe matches on (dedupeEvent): link, source id, venue + start + name.
+    expect(normalizedEvent).toMatchObject({
+      startsAt: '2026-11-13T20:00:00.000Z',
+      sourceUrl: pageUrl,
+      sourceExternalId: pageUrl,
+      venue: { name: 'Estadio de La Cartuja', city: 'Sevilla' },
+    });
+  });
+
+  it('publishes from a trusted ticket site and waits for review otherwise, like an upcoming one', () => {
+    for (const [owner, expected] of [
+      [trustedSuggestions, { reviewStatus: 'approved', shouldPublish: true }],
+      [reviewSuggestions, { reviewStatus: 'pending', shouldPublish: false }],
+    ] as const) {
+      const row = stagingFor(owner);
+      const { normalizedEvent } = normalizeStagingEvent(row, owner);
+      expect(decideByConfidence(normalizedEvent, buildDecisionContext(row, owner, now))).toMatchObject(expected);
+    }
+  });
+
+  it('only for links people send: the same concert from a scraped agenda is still past', () => {
+    const agenda = source({ id: 'agenda', metadata: { structuredDataVerified: true } });
+    const row = stagingFor(agenda);
+    const { normalizedEvent } = normalizeStagingEvent(row, agenda);
+    expect(decideByConfidence(normalizedEvent, buildDecisionContext(row, agenda, now))).toEqual({
+      reviewStatus: 'rejected',
+      shouldPublish: false,
+      reasons: ['past-event'],
+    });
+  });
+
+  it('and not further back than 18 months, even if it waited in review', () => {
+    const later = new Date('2028-06-01T10:00:00Z');
+    const row = stagingFor(trustedSuggestions);
+    const { normalizedEvent } = normalizeStagingEvent(row, trustedSuggestions);
+    expect(decideByConfidence(normalizedEvent, buildDecisionContext(row, trustedSuggestions, later))).toMatchObject({
+      reviewStatus: 'rejected',
+      reasons: ['past-event'],
+    });
   });
 });
 

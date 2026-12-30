@@ -10,6 +10,12 @@
 //      eventLinkExtract (JSON-LD, no AI) and staged under one of the two
 //      user-suggestion sources. Links already in the catalogue are
 //      'duplicate' without staging anything.
+//      A concert that already happened is staged too, up to
+//      PAST_LINK_MAX_AGE_MS back (about 18 months): whoever was there sends
+//      its link to upload what they recorded. It goes through the same
+//      pipeline and the same dedupe as any other (dedupeEvent), so a link to
+//      a concert we had maps to it. Only for a single concert: an agenda
+//      still brings upcoming concerts only.
 //      Not one concert? An agenda (several JSON-LD events) stages each
 //      upcoming concert (at most MAX_AGENDA_EVENTS); a venue's or an
 //      artist's page, an artist platform or a social profile is recorded as
@@ -29,6 +35,7 @@ import { normalizeForMatching } from '../normalize/normalizeText.js';
 import type { RawScrapedEvent, ScrapeSource } from '../types/scrape.js';
 import { Logger } from '../utils/logger.js';
 import { runWithConcurrency } from '../utils/promisePool.js';
+import { PAST_LINK_MAX_AGE_MS } from './confidenceDecision.js';
 import { extractAgendaFromHtml, extractEventFromHtml, type ExtractedEvent, type ExtractionResult } from './eventLinkExtract.js';
 import { candidateFromUrl, classifyPage, classifyUrl, TICKET_PLATFORM_HOSTS, type LinkCandidate } from './linkClassify.js';
 import { processPendingStaging } from './processStaging.js';
@@ -139,14 +146,22 @@ export type SuggestionAction =
   | { action: 'review'; error: string }
   | { action: 'failed'; error: string };
 
-/** What to do with an extraction (pure). */
+/** `error` of a link to a concert older than PAST_LINK_MAX_AGE_MS. */
+export const TOO_OLD_ERROR = 'event-too-old';
+
+/**
+ * What to do with an extraction (pure). A concert that already happened is
+ * staged like an upcoming one, unless it is older than PAST_LINK_MAX_AGE_MS.
+ */
 export const decideExtraction = (result: ExtractionResult, now: Date): SuggestionAction => {
   if (result.kind === 'failed') return { action: 'failed', error: result.reason };
   if (result.kind === 'review') {
     const title = result.partial?.title ?? result.openGraph.title;
     return { action: 'review', error: title ? `${result.reason} · ${title}`.slice(0, 1000) : result.reason };
   }
-  if (new Date(result.event.startsAt).getTime() < now.getTime()) return { action: 'failed', error: 'past-event' };
+  if (new Date(result.event.startsAt).getTime() < now.getTime() - PAST_LINK_MAX_AGE_MS) {
+    return { action: 'failed', error: TOO_OLD_ERROR };
+  }
   return { action: 'stage', event: result.event };
 };
 
@@ -214,7 +229,7 @@ export const reconcileStatus = (
     return { status: createdForIt ? 'imported' : 'duplicate', resultEventId: event.id, error: null };
   }
   if (staging.review_status === 'rejected') {
-    return { status: 'failed', resultEventId: null, error: 'rejected-by-pipeline (past, non-music, no artist or low confidence)' };
+    return { status: 'failed', resultEventId: null, error: 'rejected-by-pipeline (too old, non-music, no artist or low confidence)' };
   }
   if (staging.review_status === 'merged') return { status: 'duplicate', resultEventId: null, error: 'merged-into-existing' };
   if (staging.processing_error) return { status: 'review', resultEventId: null, error: staging.processing_error.slice(0, 1000) };

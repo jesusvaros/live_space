@@ -94,7 +94,8 @@ export type LinkStatusCopy = {
   toLabel: string | null;
 };
 
-const PAST = /past-event/;
+// A concert from more than 18 months ago (importEventSuggestions, TOO_OLD_ERROR).
+const TOO_OLD = /event-too-old/;
 
 /** What a link's row means, said to the person who sent it. */
 export const linkStatusCopy = (row: Pick<MyLinkSuggestion, 'status' | 'kind' | 'error' | 'eventId' | 'venuePlaceId' | 'artistId'>): LinkStatusCopy => {
@@ -116,8 +117,8 @@ export const linkStatusCopy = (row: Pick<MyLinkSuggestion, 'status' | 'kind' | '
     return {
       label: 'No ha entrado',
       shape: 'cross',
-      detail: PAST.test(row.error ?? '')
-        ? 'Ese concierto ya ha pasado y por ahora solo traemos los que están por venir.'
+      detail: TOO_OLD.test(row.error ?? '')
+        ? 'Ese concierto es de hace más de un año y medio y tan atrás no llegamos.'
         : 'No hemos podido leer esa página. Prueba con el link de la página del concierto donde se venden las entradas.',
       to: null,
       toLabel: null,

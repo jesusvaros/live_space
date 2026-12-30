@@ -75,6 +75,20 @@ describe('staging triage rules', () => {
     expect(ruleOf(plan, basket.id)).toBe('R4');
   });
 
+  it('a link sent by a person is not past (R3) until it is 18 months old', () => {
+    const links: ScrapeSource = { ...verified, id: 'links', metadata: { structuredDataVerified: true, userSuggestions: true } };
+    const withLinks = new Map([...sources, [links.id, links]]);
+    const lastMonth = row({ source_id: links.id, extracted_date_text: null, extracted_starts_at: '2026-09-19T19:00:00.000Z' });
+    const longAgo = row({ source_id: links.id, extracted_date_text: null, extracted_starts_at: '2025-03-01T20:00:00.000Z' });
+    const scraped = row({ extracted_date_text: null, extracted_starts_at: '2026-09-19T19:00:00.000Z' });
+
+    const plan = planTriage([lastMonth, longAgo, scraped], [], withLinks, { now });
+
+    expect(ruleOf(plan, lastMonth.id)).toBe('R5');
+    expect(ruleOf(plan, longAgo.id)).toBe('R3');
+    expect(ruleOf(plan, scraped.id)).toBe('R3');
+  });
+
   it('keeps rows from unverified sources or without a source id in review', () => {
     const unverified = row({ source_id: 'clamores' });
     const noId = row({ source_event_id: null });

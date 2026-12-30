@@ -87,14 +87,14 @@ describe('SuggestConcertSheet', () => {
   it('shows what became of the links already sent, so an unread one is not a dead end', async () => {
     mocks.rows = [
       { id: 'a', url: 'https://salax.es/agenda/concierto', url_host: 'salax.es', status: 'review', kind: 'event', error: 'no-structured-data' },
-      { id: 'b', url: 'https://dice.fm/event/viejo', url_host: 'dice.fm', status: 'failed', kind: 'event', error: 'past-event' },
+      { id: 'b', url: 'https://dice.fm/event/viejo', url_host: 'dice.fm', status: 'failed', kind: 'event', error: 'event-too-old' },
       { id: 'c', url: 'https://dice.fm/event/nuevo', url_host: 'dice.fm', status: 'imported', kind: 'event', error: null, result_event_id: 'event-1' },
     ];
     renderSheet();
     const list = await screen.findByTestId('my-links');
     expect(list).toHaveTextContent('salax.es/agenda/concierto');
     expect(list).toHaveTextContent('Lo revisamos a mano y te avisamos.');
-    expect(list).toHaveTextContent('Ese concierto ya ha pasado');
+    expect(list).toHaveTextContent('Ese concierto es de hace más de un año y medio');
     expect(screen.getByRole('button', { name: 'Ver el concierto' })).toBeInTheDocument();
   });
 
@@ -133,7 +133,9 @@ describe('linkStatusCopy', () => {
     expect(linkStatusCopy(row).label).toBe('En cola');
     expect(linkStatusCopy({ ...row, status: 'review' }).detail).toBe('Lo revisamos a mano y te avisamos.');
     expect(linkStatusCopy({ ...row, status: 'review', kind: 'venue' }).detail).toBe('Es la web de una sala. Lo revisamos a mano y te avisamos.');
-    expect(linkStatusCopy({ ...row, status: 'failed', error: 'past-event' }).detail).toMatch(/ya ha pasado/);
+    expect(linkStatusCopy({ ...row, status: 'failed', error: 'event-too-old' }).detail).toMatch(/más de un año y medio/);
+    // A concert that already happened is no longer a reason to fail.
+    expect(linkStatusCopy({ ...row, status: 'failed', error: 'past-event' }).detail).not.toMatch(/pasado/);
     expect(linkStatusCopy({ ...row, status: 'failed', error: 'http-404' }).detail).toMatch(/No hemos podido leer/);
   });
 

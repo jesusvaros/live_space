@@ -326,6 +326,27 @@ describe('a listing page shared by several concerts', () => {
     });
   });
 
+  it('a ticket link sent after the concert maps to the concert we had, and creates it when we did not', async () => {
+    const db = createDatabase();
+    // The venue's agenda brought it while it was upcoming.
+    const scraped = await publish(db, haze('Haze', 'haze-19-12-2025', '19/12/2025'));
+    // A year later somebody who was there sends its ticket page (another source).
+    const ticketPage = 'https://www.ticketmaster.es/event/haze-entradas/1';
+    const link = { ...haze('Haze - Sold Out', 'x', '19/12/2025'), sourceUrl: ticketPage, sourceExternalId: ticketPage };
+    const sent = await upsertEvent(db.client, link, VENUE, 'suggestions-trusted', logger);
+    expect(sent).toMatchObject({ created: false, row: { id: scraped.row.id } });
+    expect(db.tables.events).toHaveLength(1);
+
+    // Another night nobody had: created, once, however many times it is sent.
+    const otherPage = 'https://www.ticketmaster.es/event/haze-entradas/2';
+    const other = { ...haze('Haze', 'y', '20/12/2025'), sourceUrl: otherPage, sourceExternalId: otherPage };
+    const created = await upsertEvent(db.client, other, VENUE, 'suggestions-trusted', logger);
+    const again = await upsertEvent(db.client, other, VENUE, 'suggestions-trusted', logger);
+    expect(created.created).toBe(true);
+    expect(again).toMatchObject({ created: false, row: { id: created.row.id } });
+    expect(db.tables.events).toHaveLength(2);
+  });
+
   it('only sets apart entries the same source numbers differently', () => {
     const published = { source_id: SOURCE, source_external_id: 'a' };
     expect(sharesOnlyTheListing(published, { sourceExternalId: 'b' }, SOURCE)).toBe(true);
