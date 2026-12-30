@@ -70,7 +70,8 @@ test('allows anonymous discovery and picking moments before signing in', async (
 
   // The account is asked for when publishing, not to open the uploader.
   await page.goto('/tabs/upload');
-  await expect(page.getByRole('heading', { name: 'Subir momentos' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿En qué concierto estás?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Elegir fotos y vídeos/ })).toBeVisible();
 
   await page.goto('/gestion');
   await expect(page).toHaveURL(/\/welcome$/);

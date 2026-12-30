@@ -318,7 +318,7 @@ La confirmación llama a `enqueueMomentUploads` (`src/media/uploadQueue.ts`).
 
 ## Detección del concierto al subir
 
-En `/subir`, `src/lib/moments.ts` lee de cada archivo, en el móvil, la hora de
+En `/tabs/upload`, `src/lib/moments.ts` lee de cada archivo, en el móvil, la hora de
 captura y, si la lleva, la ubicación: fotos con `exifr` (EXIF GPS); vídeos
 buscando en los primeros y últimos 2 MB (nunca el archivo entero) el átomo
 `©xyz` de QuickTime/Android o la clave `com.apple.quicktime.location.ISO6709`
@@ -327,9 +327,16 @@ elige el concierto: hora como siempre (`distanceToConcert`, ±3 h) más la
 distancia mediana a la sala (≤ 300 m fuerte, ≤ 2 km débil, 2–25 km penaliza,
 > 25 km otra ciudad: nunca se elige solo por la hora). Si la hora es la del
 archivo (`lastModified`) pero el lugar es la sala y hay concierto a ±1 día, se
-sugiere con menos confianza. La etiqueta dice si fue «por la hora» o «por la hora
-y el lugar». Tras detectarlo se ofrece «¿Marcamos que fuiste?» (un toque, nunca
-automático; `src/features/events/AttendanceSuggestion.tsx`).
+sugiere con menos confianza. Tras detectarlo se ofrece «¿Marcamos que fuiste?»
+(un toque, nunca automático; `src/features/events/AttendanceSuggestion.tsx`).
+
+Los conciertos que encajan son las primeras tarjetas del slider «¿En qué
+concierto estás?» (cada una dice si fue «por la hora», «por la hora y el lugar»
+o «por el lugar») y el mejor va elegido. Detrás van los «Voy»/«Fui» del usuario
+a ±24 h (elegido solo si está a ±6 h) y los conciertos de su ciudad a ±12 h, que
+nunca se eligen solos (`src/features/upload/concertSlides.ts`). La ciudad es la
+que eligió en la app o la de su perfil: aquí no se pide la ubicación del móvil.
+Ver [Subir momentos](./diseno.md#subir-momentos-una-pantalla-y-un-slider).
 
 **Privacidad:** las coordenadas solo viven en memoria en esa pantalla
 (`MomentItem.location`) para elegir el concierto. No se suben ni se guardan en

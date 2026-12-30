@@ -27,6 +27,7 @@ import { useNewPostsNotice, useOwnPostPublished } from '../features/moments/live
 import NewMomentsButton from '../features/moments/NewMomentsButton';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
+import { useStartUpload } from '../features/upload/UploadLauncher';
 
 const PAGE_SIZE = 8;
 const DEFAULT_FEED_CITY = 'Madrid';
@@ -206,6 +207,7 @@ const MomentSlide: React.FC<SlideProps> = ({ post, songNumber, group, liked, onL
 
 const Feed: React.FC = () => {
   const navigate = useNavigate();
+  const startUpload = useStartUpload();
   const { user, profile } = useAuth();
   const resumeTick = useAppResume();
   // Without an account, the account sheet comes up after a few moments.
@@ -555,7 +557,7 @@ const Feed: React.FC = () => {
         <button
           type="button"
           aria-label="Subir un momento"
-          onClick={() => navigate('/tabs/upload')}
+          onClick={startUpload}
           className="absolute bottom-[calc(92px+env(safe-area-inset-bottom,0px))] right-2.5 z-30 flex w-[60px] flex-col items-center gap-1"
         >
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-app-accent text-[#14151a] shadow-[0_6px_20px_rgba(0,0,0,0.55)] ring-2 ring-black/30">
@@ -600,7 +602,7 @@ const Feed: React.FC = () => {
                   <button
                     type="button"
                     className="min-h-11 rounded-full bg-app-accent px-5 text-sm font-semibold text-[#14151a]"
-                    onClick={() => navigate('/tabs/upload')}
+                    onClick={startUpload}
                   >
                     Subir un momento
                   </button>

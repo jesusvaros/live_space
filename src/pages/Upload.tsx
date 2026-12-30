@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Content, Modal, Spinner } from '../components/ui/AppPrimitives';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EventSetlistEntry } from '../lib/types';
@@ -9,6 +9,17 @@ import { buildMomentItems, momentItemFromGallery, momentItemFromNativePick, rele
 import AppShell from '../components/AppShell';
 import GeneratedPoster from '../components/ui/GeneratedPoster';
 import { IconCamera, IconChevronDown, IconMic, IconPlay, IconPlus, IconQrCode } from '../components/icons';
+import ConcertSlider from '../features/upload/ConcertSlider';
+import {
+  NOW_WINDOW_MS,
+  buildConcertSlides,
+  isDetectionReason,
+  referenceTime,
+  searchConcertSlides,
+  type ConcertSlide,
+} from '../features/upload/concertSlides';
+import { fetchPlanIds } from '../features/upload/plans';
+import { takeUploadLaunch } from '../features/upload/uploadLaunch';
 import VideoThumb from '../components/ui/VideoThumb';
 import { fetchEventCardById, fetchUploadCandidates } from '../data/eventQueries';
 import { eventService } from '../services/event.service';
@@ -44,8 +55,6 @@ import { PHOTOS_PER_CONCERT } from '../media/limits';
 import { track } from '../features/analytics/analytics';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-type EventChoice = 'detected' | 'chosen';
 
 const pad = (value: number) => value.toString().padStart(2, '0');
 const clock = (date: Date | null) =>
@@ -109,14 +118,20 @@ const discardItem = (item: MomentItem) => {
 const byCaptureTime = (left: MomentItem, right: MomentItem) =>
   (left.captureAt?.getTime() ?? 0) - (right.captureAt?.getTime() ?? 0);
 
-const mediaNoun = (items: MomentItem[]) => (items.some(item => item.mediaType === 'video') ? 'vídeos' : 'fotos');
+const searchText = (event: EventListItem) => [
+  event.name,
+  getPrimaryArtistName(event),
+  event.venue_place?.name,
+  event.venue_place?.city,
+  event.city,
+];
 
-const detectedLabel = (reason: DetectionReason | null, items: MomentItem[]) => {
-  const noun = mediaNoun(items);
-  if (reason === 'time-place') return `Detectado por la hora y el lugar de tus ${noun}`;
-  if (reason === 'place') return `Detectado por el lugar de tus ${noun} · ¿es este?`;
-  return `Detectado por la hora de tus ${noun}`;
-};
+const SearchIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </svg>
+);
 
 const QrWelcome: React.FC<{
   event: EventListItem | null;
@@ -216,11 +231,27 @@ const Upload: React.FC = () => {
   const presetEventId = params.get('event') || tokenEventId;
   const presetSong = Number(params.get('song')) || null;
 
+  // Picked from another screen's «Subir»: the gallery opened there and what
+  // was chosen arrives with the navigation (features/upload/uploadLaunch.ts).
+  const [launch] = useState(takeUploadLaunch);
   const [event, setEvent] = useState<EventListItem | null>(null);
-  const [choice, setChoice] = useState<EventChoice>('chosen');
+  // Nobody chose yet: the best guess of the slider is the concert. A swipe, a
+  // tap, a search or a QR turns it off and the choice stays.
+  const [auto, setAuto] = useState(true);
+  // The concert was recognised from the media (how), whoever confirmed it.
   const [detectedBy, setDetectedBy] = useState<DetectionReason | null>(null);
-  // The other concerts that also fit the media, to choose from.
+  // The concerts that fit the media, best first: the first cards of the slider.
   const [matches, setMatches] = useState<{ event: EventListItem; reason: DetectionReason }[]>([]);
+  // Chosen by hand (search, QR, the concert page): first in the slider.
+  const [pinned, setPinned] = useState<EventListItem | null>(null);
+  // The user's «Voy»/«Fui»: offered right after what the media says.
+  const [planIds, setPlanIds] = useState<ReadonlySet<string>>(() => new Set());
+  // Opened for one concert (its page, a QR): the slider only shows on «Cambiar».
+  const [changing, setChanging] = useState(false);
+  // The files picked elsewhere are being read (dates, place).
+  const [preparing, setPreparing] = useState(Boolean(launch));
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const questionId = useId();
   const [suggestOpen, setSuggestOpen] = useState(false);
   // Signed in when the concert was recognised: «¿Marcamos que fuiste?» is
   // offered here. Otherwise it is offered on the concert page after publishing.
@@ -233,10 +264,9 @@ const Upload: React.FC = () => {
   const [songOverrides, setSongOverrides] = useState<Record<string, number | null>>({});
   const [candidates, setCandidates] = useState<EventListItem[]>([]);
   const [detecting, setDetecting] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [songPickerFor, setSongPickerFor] = useState<string | null>(null);
   const [showScanner, setShowScanner] = useState(false);
-  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [error, setError] = useState('');
@@ -244,9 +274,15 @@ const Upload: React.FC = () => {
   const [publishAfterAuth, setPublishAfterAuth] = useState(false);
   // Camera-roll access, checked (never requested) once there is a concert.
   const [galleryPermission, setGalleryPermission] = useState<GalleryPermission | null>(null);
+  const [galleryChecked, setGalleryChecked] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const itemsRef = useRef<MomentItem[]>([]);
+  // The newest request for concerts wins; whether it covers a search.
+  const loadSeq = useRef(0);
+  const widePool = useRef(false);
+  // One concert was asked for and it has not been changed: no slider, no detection.
+  const locked = Boolean(presetEventId) && !changing;
 
   useEffect(() => {
     itemsRef.current = items;
@@ -275,7 +311,8 @@ const Upload: React.FC = () => {
           const found = await fetchEventCardById(pending.eventId).catch(() => null);
           if (!cancelled && found) {
             setEvent(found);
-            setChoice(pending.detectedBy ? 'detected' : 'chosen');
+            setPinned(found);
+            setAuto(false);
             setDetectedBy(pending.detectedBy ?? null);
             setDetectedSignedIn(false);
           }
@@ -327,7 +364,8 @@ const Upload: React.FC = () => {
       .then(found => {
         if (cancelled || !found) return;
         setEvent(found);
-        setChoice('chosen');
+        setPinned(found);
+        setAuto(false);
       })
       .catch(() => setError('No encontramos ese concierto.'));
     return () => {
@@ -354,18 +392,31 @@ const Upload: React.FC = () => {
     };
   }, [event?.id, setlistVersion]);
 
-  // Concerts to choose from, every city: around the capture times, or the
-  // last two weeks. Slim rows: just what the picker and detection need. With
-  // only file dates, a day either side (detection by place allows ±1 day).
-  const loadCandidates = async (forItems: MomentItem[]) => {
+  // Concerts to choose from, every city: around the capture times; with no
+  // media, around now (the slider) or the last two weeks (a search). Slim
+  // rows: just what the slider and detection need. With only file dates, a
+  // day either side (detection by place allows ±1 day).
+  const loadCandidates = async (forItems: MomentItem[], wide = false) => {
+    const seq = (loadSeq.current += 1);
     const times = forItems.map(item => item.captureAt?.getTime()).filter((time): time is number => Boolean(time));
     const now = Date.now();
     const after = hasReliableTime(forItems) ? DAY_MS / 2 : DAY_MS;
-    const from = times.length ? Math.min(...times) - DAY_MS : now - 14 * DAY_MS;
+    const from = times.length ? Math.min(...times) - DAY_MS : now - (wide ? 14 : 1) * DAY_MS;
     const to = times.length ? Math.max(...times) + after : now + DAY_MS;
     const list = await fetchUploadCandidates({ startIso: new Date(from).toISOString(), endIso: new Date(to).toISOString() });
-    setCandidates(list);
+    if (seq === loadSeq.current) {
+      widePool.current = wide || times.length > 0;
+      setCandidates(list);
+    }
     return list;
+  };
+
+  // The slider's concerts, in the background: the screen is usable meanwhile.
+  const refreshCandidates = (wide = false) => {
+    setCandidatesLoading(true);
+    return loadCandidates(itemsRef.current, wide)
+      .catch(() => [] as EventListItem[])
+      .finally(() => setCandidatesLoading(false));
   };
 
   // A picked or detected concert comes as a slim row; the full card fills in
@@ -378,9 +429,57 @@ const Upload: React.FC = () => {
       .catch(() => undefined);
   };
 
+  // No concert asked for: the slider starts with tonight's plans and the
+  // concerts of the user's city, before anything is picked.
   useEffect(() => {
-    if (pickerOpen && candidates.length === 0) loadCandidates(items).catch(() => setCandidates([]));
-  }, [pickerOpen]);
+    if (launch || fromQr || params.get('event')) return;
+    void refreshCandidates();
+  }, []);
+
+  // Picked from another screen: read the files and look for the concert.
+  useEffect(() => {
+    if (!launch) return undefined;
+    let cancelled = false;
+    const built =
+      'files' in launch ? buildMomentItems(launch.files) : Promise.resolve(launch.picked.map(momentItemFromNativePick));
+    built
+      .then(async list => {
+        if (cancelled) list.forEach(discardItem);
+        else await addItems(list);
+      })
+      .catch(() => {
+        if (!cancelled) setError('No hemos podido leer lo que has elegido. Inténtalo de nuevo.');
+      })
+      .finally(() => {
+        if (!cancelled) setPreparing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setPlanIds(new Set());
+      return undefined;
+    }
+    let cancelled = false;
+    fetchPlanIds(user.id)
+      .then(ids => {
+        if (!cancelled) setPlanIds(ids);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  const searching = query.trim().length > 0;
+
+  // A search with nothing picked looks further back than the slider does.
+  useEffect(() => {
+    if (searching && !widePool.current) void refreshCandidates(true);
+  }, [searching]);
 
   // With a concert, the app and gallery access already granted (full or
   // limited), «Elegir fotos y vídeos» opens the in-app gallery around the
@@ -399,6 +498,9 @@ const Upload: React.FC = () => {
         })
         .catch(() => {
           if (!cancelled) setGalleryPermission(null);
+        })
+        .finally(() => {
+          if (!cancelled) setGalleryChecked(true);
         });
     };
     check();
@@ -439,6 +541,18 @@ const Upload: React.FC = () => {
     else openSystemPicker();
   };
 
+  // In the app, opened for one concert (its page, a reminder): straight to
+  // the gallery, once. The plugin's picker needs no tap; a browser's does,
+  // so the web keeps its button.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (autoOpened.current || !isNativeMediaAvailable() || fromQr || launch) return;
+    if (!params.get('event') || event?.id !== params.get('event') || itemsRef.current.length > 0) return;
+    if (isGalleryScanAvailable() && !galleryChecked) return;
+    autoOpened.current = true;
+    openPicker();
+  }, [event?.id, galleryChecked]);
+
   const openFullGallery = () => {
     openSystemPicker();
     setGalleryOpen(false);
@@ -464,7 +578,8 @@ const Upload: React.FC = () => {
     await addItems(await buildMomentItems(files));
   };
 
-  // New picks join the list and, unless the concert was chosen, detect it.
+  // New picks join the list and, unless the concert was chosen, detect it:
+  // the concerts that fit go first in the slider and the best one is taken.
   const addItems = async (built: MomentItem[]) => {
     setError('');
     const room = Math.max(0, PHOTOS_PER_CONCERT - itemsRef.current.length);
@@ -476,20 +591,12 @@ const Upload: React.FC = () => {
     const next = [...itemsRef.current, ...built].sort(byCaptureTime);
     itemsRef.current = next;
     setItems(next);
-    if (presetEventId || (event && choice === 'chosen')) return;
+    if (locked || !auto) return;
     setDetecting(true);
     try {
       const list = await loadCandidates(next);
       const ranked = rankEvents(next, list, userCity);
       setMatches(ranked.map(match => ({ event: match.event, reason: match.reason })));
-      const found = ranked[0];
-      if (found) {
-        setEvent(found.event);
-        setChoice('detected');
-        setDetectedBy(found.reason);
-        setDetectedSignedIn(Boolean(user));
-        completeEvent(found.event);
-      }
     } catch {
       // The user can still pick the concert by hand.
     } finally {
@@ -515,29 +622,83 @@ const Upload: React.FC = () => {
     return event ? songAtTime(setlist, item.captureAt, event.starts_at, event.ends_at) : null;
   };
 
-  // One of the detected concerts, picked from the «¿En cuál estabas?» list.
-  const pickMatch = (match: { event: EventListItem; reason: DetectionReason }) => {
-    setEvent(match.event);
-    setChoice('detected');
-    setDetectedBy(match.reason);
+  const isLocal = (candidate: EventListItem) => inCity(candidate, userCity);
+  // When the media is from (now, with nothing picked): what «around then» means.
+  const reference = useMemo(() => referenceTime(items.map(item => item.captureAt)), [items]);
+  const baseSlides = useMemo(
+    () => buildConcertSlides({ pinned, matches, candidates, planIds, isLocal, reference }),
+    [pinned, matches, candidates, planIds, userCity, reference],
+  );
+  const slides = useMemo(
+    () => (searching ? searchConcertSlides({ candidates, query, textOf: searchText, isLocal }) : baseSlides),
+    [searching, candidates, query, userCity, baseSlides],
+  );
+
+  // Until the user chooses, the concert is the slider's best guess when it is
+  // a sure one (it fits the media, or it is tonight's plan). A concert that
+  // is only in their city waits for a tap: nothing is published to a guess.
+  const top = baseSlides[0] ?? null;
+  const topKey = top ? `${top.event.id}:${top.why}:${top.sure}` : '';
+  useEffect(() => {
+    if (!auto || locked || detecting) return;
+    if (top?.sure) {
+      if (event?.id !== top.event.id) {
+        setEvent(top.event);
+        setSongOverrides({});
+        completeEvent(top.event);
+      }
+      setDetectedBy(isDetectionReason(top.why) ? top.why : null);
+      setDetectedSignedIn(Boolean(user));
+    } else if (event) {
+      setEvent(null);
+      setDetectedBy(null);
+    }
+  }, [topKey, auto, locked, detecting]);
+
+  // Swiped to, or tapped, in the slider.
+  const selectSlide = (slide: ConcertSlide<EventListItem>) => {
+    setEvent(slide.event);
+    setAuto(false);
+    setDetectedBy(isDetectionReason(slide.why) ? slide.why : null);
     setSongOverrides({});
-    completeEvent(match.event);
+    // Found by name: it stays first once the search is cleared.
+    if (slide.why === 'search') setPinned(slide.event);
+    completeEvent(slide.event);
   };
 
-  // «No está aquí»: the concert is not in Live Space yet; ask for its link.
+  // «No encuentro mi concierto»: it is not in Live Space yet; ask for its link.
   const openNotListed = () => {
-    setPickerOpen(false);
     setSuggestOpen(true);
     track('concert_not_listed', { from: 'upload', matches: matches.length });
   };
 
-  const selectEvent = (selected: EventListItem, complete = false) => {
+  const selectEvent = (selected: EventListItem) => {
     setEvent(selected);
-    setChoice('chosen');
+    setPinned(selected);
+    setAuto(false);
     setDetectedBy(null);
     setSongOverrides({});
-    setPickerOpen(false);
-    if (complete) completeEvent(selected);
+    setQuery('');
+    setChanging(true);
+  };
+
+  // «Cambiar» on a concert that came with the link: the slider, with that
+  // concert first and whatever fits the media after it.
+  const startChanging = () => {
+    setChanging(true);
+    if (event) {
+      setPinned(event);
+      setAuto(false);
+    }
+    const picked = itemsRef.current;
+    setCandidatesLoading(true);
+    loadCandidates(picked)
+      .then(list => {
+        if (picked.length === 0) return;
+        setMatches(rankEvents(picked, list, userCity).map(match => ({ event: match.event, reason: match.reason })));
+      })
+      .catch(() => undefined)
+      .finally(() => setCandidatesLoading(false));
   };
 
   const handleQrDetected = async (value: string) => {
@@ -622,7 +783,7 @@ const Upload: React.FC = () => {
       clearReturnTo();
       // Recognised from the media but they could not be asked here (they
       // signed in to publish): the concert page offers «¿Marcamos que fuiste?».
-      const suggestAttendance = choice === 'detected' && !detectedSignedIn;
+      const suggestAttendance = Boolean(detectedBy) && !detectedSignedIn;
       navigate(`/event/${event.id}`, { replace: true, state: suggestAttendance ? { suggestAttendance: true } : undefined });
     } catch (err: any) {
       setError(err?.message || 'No se pudo subir. Inténtalo de nuevo.');
@@ -645,24 +806,33 @@ const Upload: React.FC = () => {
     else navigate('/tabs/feed', { replace: true });
   };
 
-  const filteredCandidates = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    // Newest first, the user's city before the rest.
-    const sorted = [...candidates].sort(
-      (left, right) =>
-        Number(inCity(right, userCity)) - Number(inCity(left, userCity)) || right.starts_at.localeCompare(left.starts_at),
-    );
-    if (!query) return sorted;
-    return sorted.filter(candidate =>
-      [candidate.name, getPrimaryArtistName(candidate), candidate.venue_place?.name, candidate.city]
-        .filter(Boolean)
-        .some(value => String(value).toLowerCase().includes(query)),
-    );
-  }, [candidates, search, userCity]);
-
   const cover = event ? getEventCoverImage(event) : null;
   const pickingSongFor = items.find(item => item.id === songPickerFor) || null;
-  const showQrWelcome = fromQr && items.length === 0;
+  const showQrWelcome = fromQr && items.length === 0 && !changing;
+  const looking = detecting || preparing;
+  // «estás» while it is happening; «estabas» for media of another day.
+  const question =
+    Math.abs(Date.now() - reference) <= NOW_WINDOW_MS ? '¿En qué concierto estás?' : '¿En qué concierto estabas?';
+  // One line under the question, always there: what to do next.
+  const hint = looking
+    ? 'Buscando el concierto…'
+    : searching
+      ? slides.length
+        ? 'Desliza hasta el tuyo.'
+        : candidatesLoading
+          ? 'Buscando…'
+          : 'Ninguno con ese nombre en esas fechas.'
+      : event
+        ? slides.length > 1
+          ? 'Desliza si no es este.'
+          : ''
+        : slides.length
+          ? 'Desliza hasta el tuyo y tócalo.'
+          : candidatesLoading
+            ? 'Buscando conciertos…'
+            : items.length
+              ? 'No lo reconocemos: búscalo o escanea su QR.'
+              : 'Lo detectamos por la hora y el lugar de tus fotos.';
 
   return (
     <AppShell headerProps={null} contentWrapperClassName={false}>
@@ -671,7 +841,7 @@ const Upload: React.FC = () => {
           event={event}
           error={error}
           onPick={openPicker}
-          onChooseOther={() => setPickerOpen(true)}
+          onChooseOther={startChanging}
           onClose={close}
         />
       ) : (
@@ -685,102 +855,90 @@ const Upload: React.FC = () => {
           >
             <CloseIcon />
           </button>
-          <h1 className="flex-1 font-display text-lg font-bold text-app-ink">Subir momentos</h1>
+          <h1 id={questionId} className="flex-1 font-display text-lg font-bold text-app-ink">
+            {locked ? 'Subir momentos' : question}
+          </h1>
         </header>
 
-        <section className="mx-4 mt-3.5 flex items-center gap-3 rounded-2xl border border-app-line bg-app-surface p-3">
-          {/* The concert's poster once there is a concert: no empty frame. */}
-          {event ? (
-            <div className="relative h-[60px] w-12 shrink-0 overflow-hidden rounded-lg bg-app-bg">
-              {cover ? (
-                <img src={cover} alt="" className="h-full w-full object-cover" />
+        {locked ? (
+          <section className="mx-4 mt-3.5 flex items-center gap-3 rounded-2xl border border-app-line bg-app-surface p-3">
+            {/* The concert's poster once there is a concert: no empty frame. */}
+            {event ? (
+              <div className="relative h-[60px] w-12 shrink-0 overflow-hidden rounded-lg bg-app-bg">
+                {cover ? (
+                  <img src={cover} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <GeneratedPoster title={getPrimaryArtistName(event)} variant="thumb" />
+                )}
+              </div>
+            ) : null}
+            <div className="min-w-0 flex-1">
+              {event ? (
+                <>
+                  <p className="font-mono text-[11px] font-semibold uppercase text-app-accent">Concierto</p>
+                  <p className="mt-0.5 truncate font-display text-base font-bold text-app-ink">{eventTitle(event)}</p>
+                  <p className="mt-0.5 text-[13px] text-[#c9c5bd]">{eventWhen(event.starts_at)}</p>
+                </>
               ) : (
-                <GeneratedPoster title={getPrimaryArtistName(event)} variant="thumb" />
+                <p className="flex min-h-[60px] items-center gap-2 text-sm text-white/70">
+                  <Spinner className="h-4 w-4" /> Buscando el concierto…
+                </p>
               )}
             </div>
-          ) : null}
-          <div className="min-w-0 flex-1">
-            {detecting ? (
-              <p className="flex items-center gap-2 text-sm text-white/70">
-                <Spinner className="h-4 w-4" /> Buscando el concierto…
-              </p>
-            ) : event ? (
-              <>
-                <p className={`font-mono text-[11px] font-semibold uppercase ${choice === 'detected' ? 'text-[#25d47b]' : 'text-app-accent'}`}>
-                  {choice === 'detected' ? detectedLabel(detectedBy, items) : 'Concierto'}
-                </p>
-                <p className="mt-0.5 truncate font-display text-base font-bold text-app-ink">{eventTitle(event)}</p>
-                <p className="mt-0.5 text-[13px] text-[#c9c5bd]">{eventWhen(event.starts_at)}</p>
-              </>
-            ) : (
-              <>
-                <p className="font-mono text-[11px] font-semibold uppercase text-white/50">Concierto</p>
-                <p className="mt-0.5 text-sm text-[#c9c5bd]">
-                  {items.length ? 'No lo hemos reconocido. Elígelo.' : 'Lo detectamos por la hora y el lugar de tus vídeos.'}
-                </p>
-              </>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="min-h-9 shrink-0 rounded-full border border-app-line px-3 text-xs font-semibold text-app-ink"
-          >
-            {event ? 'Cambiar' : 'Elegir'}
-          </button>
-        </section>
-
-        {event && choice === 'detected' && !detecting && matches.length > 1 ? (
-          <section className="mx-4 mt-2.5 rounded-2xl border border-app-line bg-app-surface p-3">
-            <p id="upload-matches" className="m-0 px-1 text-sm font-semibold text-app-ink">
-              {matches.length} conciertos encajan con tus {mediaNoun(items)}. ¿En cuál estabas?
-            </p>
-            <ul role="radiogroup" aria-labelledby="upload-matches" className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
-              {matches.map(match => {
-                const selected = match.event.id === event.id;
-                return (
-                  <li key={match.event.id}>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => pickMatch(match)}
-                      className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left ${selected ? 'bg-app-accent/[0.12]' : ''}`}
-                    >
-                      <span
-                        aria-hidden
-                        className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${selected ? 'border-app-accent' : 'border-white/35'}`}
-                      >
-                        {selected ? <span className="h-2.5 w-2.5 rounded-full bg-app-accent" /> : null}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-display text-[15px] font-bold text-app-ink">{eventTitle(match.event)}</span>
-                        <span className="block truncate text-[13px] text-[#c9c5bd]">
-                          {[match.event.venue_place?.name, eventWhen(match.event.starts_at)].filter(Boolean).join(' · ')}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-              <li>
-                <button
-                  type="button"
-                  onClick={openNotListed}
-                  className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left"
-                >
-                  <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border-2 border-dashed border-white/35" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold text-app-ink">No está aquí</span>
-                    <span className="block text-[13px] text-[#c9c5bd]">Pásanos el link de las entradas y lo añadimos</span>
-                  </span>
-                </button>
-              </li>
-            </ul>
+            <button
+              type="button"
+              onClick={startChanging}
+              className="min-h-9 shrink-0 rounded-full border border-app-line px-3 text-xs font-semibold text-app-ink"
+            >
+              Cambiar
+            </button>
           </section>
-        ) : null}
+        ) : (
+          <section className="mt-1">
+            {/* One line, always its height: the slider never moves. */}
+            <p aria-live="polite" className="m-0 mt-1.5 flex h-5 items-center gap-2 px-4 text-[13px] leading-5 text-[#c9c5bd]">
+              {looking ? <Spinner className="h-3.5 w-3.5 shrink-0" /> : null}
+              <span className="truncate">{hint}</span>
+            </p>
+            <div className="mt-3">
+              <ConcertSlider
+                slides={slides}
+                selectedId={event?.id ?? null}
+                loading={looking || candidatesLoading}
+                when={eventWhen}
+                onSelect={selectSlide}
+                onNotFound={openNotListed}
+                labelledBy={questionId}
+              />
+            </div>
+            {/* Not in the row: look for it by name here (the row becomes the
+                results) or scan the QR at the venue. */}
+            <div className="mx-4 mt-3 flex items-center gap-2">
+              <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-app-line bg-app-surface px-4 text-[#c9c5bd]">
+                <SearchIcon />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={input => setQuery(input.target.value)}
+                  aria-label="Buscar otro concierto"
+                  placeholder="Buscar otro concierto"
+                  enterKeyHint="search"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-app-ink placeholder:text-white/40 focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                aria-label="Escanear el QR del concierto"
+                onClick={() => setShowScanner(true)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-app-line bg-app-surface text-app-ink"
+              >
+                <IconQrCode size={20} />
+              </button>
+            </div>
+          </section>
+        )}
 
-        {event && choice === 'detected' && detectedSignedIn && !detecting ? (
+        {event && detectedBy && detectedSignedIn && !detecting ? (
           <AttendanceSuggestion
             key={event.id}
             eventId={event.id}
@@ -790,7 +948,14 @@ const Upload: React.FC = () => {
           />
         ) : null}
 
-        {items.length === 0 ? (
+        {items.length === 0 && preparing ? (
+          // What was picked on the other screen is on its way: its place, not a jump.
+          <div className="px-4 pt-5">
+            <div aria-hidden className="grid grid-cols-2 gap-2">
+              <div className="aspect-[3/4] animate-pulse rounded-2xl bg-app-surface" />
+            </div>
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-col gap-3 px-4 pt-5">
             <button
               type="button"
@@ -805,17 +970,6 @@ const Upload: React.FC = () => {
                 Cada uno irá a su canción según la hora a la que lo grabaste.
               </span>
             </button>
-            {/* Opened from a concert, the concert is already known: no QR to scan. */}
-            {presetEventId ? null : (
-              <button
-                type="button"
-                onClick={() => setShowScanner(true)}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-full border border-app-line text-sm font-semibold text-app-ink"
-              >
-                <IconQrCode size={18} />
-                Escanear el QR del concierto
-              </button>
-            )}
           </div>
         ) : (
           <>
@@ -937,6 +1091,17 @@ const Upload: React.FC = () => {
           «Publicar» that cannot be pressed. */}
       {showQrWelcome || (items.length === 0 && !uploading) ? null : (
       <div className="fixed inset-x-0 bottom-0 z-[1300] border-t border-app-line bg-app-bg/95 px-4 pb-[calc(10px+env(safe-area-inset-bottom,0px))] pt-2.5 backdrop-blur-xl">
+        {/* Where it is going, next to the button: the slider may be scrolled away. */}
+        <p className="m-0 mb-1.5 flex min-h-5 items-center justify-center gap-1.5 text-[13px] font-semibold text-app-ink">
+          {event ? (
+            <>
+              <IconMic size={14} className="shrink-0" />
+              <span className="truncate">{eventTitle(event)}</span>
+            </>
+          ) : (
+            <span className="font-normal text-[#c9c5bd]">Elige el concierto para publicar</span>
+          )}
+        </p>
         <ReuseNotice className="mb-2" />
         <button
           type="button"
@@ -956,7 +1121,7 @@ const Upload: React.FC = () => {
       </div>
       )}
 
-      <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple onChange={handleFiles} className="hidden" />
+      <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple onChange={handleFiles} className="hidden" data-testid="upload-input" />
 
       {event && inAppGallery ? (
         <GalleryRangeSheet
@@ -969,61 +1134,6 @@ const Upload: React.FC = () => {
           onOpenFullGallery={openFullGallery}
         />
       ) : null}
-
-      <Modal isOpen={pickerOpen} onDidDismiss={() => setPickerOpen(false)} initialBreakpoint={0.8} title="Elegir concierto">
-        <div className="flex max-h-[85dvh] flex-col px-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] pt-3">
-          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden />
-          <h3 className="font-display text-lg font-bold text-app-ink">¿En qué concierto fue?</h3>
-          <input
-            type="search"
-            value={search}
-            onChange={eventInput => setSearch(eventInput.target.value)}
-            placeholder="Artista, sala o ciudad"
-            className="mt-3 min-h-11 rounded-full border border-app-line bg-app-surface px-4 text-sm text-app-ink placeholder:text-white/40 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setPickerOpen(false);
-              setShowScanner(true);
-            }}
-            className="mt-2 flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-app-accent"
-          >
-            <IconQrCode size={18} />
-            Escanear el QR del concierto
-          </button>
-          <ul className="mt-1 min-h-0 flex-1 overflow-y-auto">
-            {filteredCandidates.length === 0 ? (
-              <li className="py-6 text-center text-sm text-white/55">No hay conciertos en esas fechas.</li>
-            ) : (
-              filteredCandidates.map(candidate => (
-                <li key={candidate.id}>
-                  <button
-                    type="button"
-                    onClick={() => selectEvent(candidate, true)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left ${
-                      candidate.id === event?.id ? 'bg-white/[0.08]' : ''
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-display text-[15px] font-bold text-app-ink">{eventTitle(candidate)}</span>
-                      <span className="block text-[13px] text-[#c9c5bd]">{eventWhen(candidate.starts_at)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-          <button
-            type="button"
-            onClick={openNotListed}
-            className="mt-2 flex min-h-12 shrink-0 flex-col items-start justify-center rounded-xl border border-dashed border-app-line px-3 py-2 text-left"
-          >
-            <span className="text-sm font-semibold text-app-ink">¿No está aquí?</span>
-            <span className="text-[13px] text-[#c9c5bd]">Pásanos el link de las entradas y lo añadimos</span>
-          </button>
-        </div>
-      </Modal>
 
       <SuggestConcertSheet isOpen={suggestOpen} onOpen={() => setSuggestOpen(true)} onClose={() => setSuggestOpen(false)} />
 
@@ -1080,7 +1190,7 @@ const Upload: React.FC = () => {
                   eventId: event?.id ?? null,
                   // Web only (the app keeps the page alive), so every item is a File.
                   files: items.flatMap(item => (item.file ? [item.file] : [])),
-                  detectedBy: choice === 'detected' ? detectedBy : null,
+                  detectedBy,
                 })
               }
             />
