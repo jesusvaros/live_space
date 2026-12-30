@@ -1,9 +1,10 @@
 import type { EventSetlistEntry, PostWithSetlist } from '../../lib/types';
 import { distanceToConcert } from '../../lib/songAssignment';
 
-// The concert as one long multi-track video: one track per person, each of
-// their moments a clip placed at its capture time. Pure (no React, no
-// Supabase) so the player and the tests share exactly the same rules.
+// The concert as one line of time: each moment a clip placed at its capture
+// time (or at its song, when it has no usable time), plus the songs of the
+// setlist as segments. Pure (no React, no Supabase) so the reel, the setlist
+// and the tests share exactly the same rules.
 //
 // Times are epoch milliseconds ("concert time").
 
@@ -25,9 +26,7 @@ export type TimelineMoment = {
   durationSec?: number | null;
   width?: number | null;
   height?: number | null;
-  // Popularity for overlaps: views (post_views, counted after 3 s of play)
-  // first, then likes (post_likes). null/undefined when unknown.
-  views?: number | null;
+  // ♥ (post_likes); undefined when unknown.
   likes?: number;
   // Whether `likes` already counts the viewer's own ♥ (read with it).
   likedByMe?: boolean;
@@ -42,23 +41,11 @@ export type Placement = 'captured' | 'song';
 
 export type Clip = {
   id: string;
-  trackId: string;
   start: number;
   end: number;
   kind: ClipKind;
   placement: Placement;
-  // Row inside its track when the same person has overlapping clips.
-  lane: number;
   moment: TimelineMoment;
-};
-
-export type Track = {
-  id: string;
-  label: string;
-  avatarUrl: string | null;
-  isMe: boolean;
-  lanes: number;
-  clips: Clip[];
 };
 
 export type SongSegment = {
@@ -75,7 +62,6 @@ export type SongSegment = {
 export type ConcertTimeline = {
   start: number;
   end: number;
-  tracks: Track[];
   // Every clip, by start then id.
   clips: Clip[];
   segments: SongSegment[];
@@ -83,19 +69,12 @@ export type ConcertTimeline = {
   unplaced: TimelineMoment[];
 };
 
-export type ManualChoice = { clipId: string } | null;
-
 /** Default length of a video whose duration we do not know yet. */
 export const DEFAULT_VIDEO_SEC = 15;
 /** A photo is on screen for this long at its capture time. */
 export const PHOTO_SEC = 3;
 /** An imported clip shows its card this long (it plays in its own app on tap). */
 export const EXTERNAL_SEC = 8;
-/**
- * The default rule never cuts away from the clip on screen before it has
- * played this long (unless it ends first): no flicker between angles.
- */
-export const MIN_HOLD_MS = 8000;
 /** A clip counts as viewed after this much real playback. */
 export const VIEW_AFTER_MS = 3000;
 /** Typical song length, for estimated song boundaries. */
@@ -260,27 +239,6 @@ export const buildSongSegments = (
 export const songSegmentAt = (segments: SongSegment[], t: number) =>
   segments.find(segment => segment.start <= t && t < segment.end) ?? null;
 
-const handleOf = (moment: TimelineMoment) => {
-  const name = (moment.userName || '').trim();
-  return name ? (name.startsWith('@') ? name : `@${name}`) : '@anónimo';
-};
-
-/** Assigns lanes so a person's overlapping clips never draw on top of each other. */
-const assignLanes = (clips: Clip[]) => {
-  const laneEnds: number[] = [];
-  for (const clip of clips) {
-    let lane = laneEnds.findIndex(end => end <= clip.start);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(clip.end);
-    } else {
-      laneEnds[lane] = clip.end;
-    }
-    clip.lane = lane;
-  }
-  return Math.max(1, laneEnds.length);
-};
-
 const byStart = (left: Clip, right: Clip) => left.start - right.start || left.id.localeCompare(right.id);
 
 export const buildConcertTimeline = (options: {
@@ -288,9 +246,8 @@ export const buildConcertTimeline = (options: {
   setlist?: EventSetlistEntry[];
   startsAt: string;
   endsAt?: string | null;
-  currentUserId?: string | null;
 }): ConcertTimeline => {
-  const { moments, setlist = [], startsAt, endsAt = null, currentUserId = null } = options;
+  const { moments, setlist = [], startsAt, endsAt = null } = options;
 
   const timed: { moment: TimelineMoment; at: number }[] = [];
   const untimed: TimelineMoment[] = [];
@@ -320,12 +277,10 @@ export const buildConcertTimeline = (options: {
 
   const clips: Clip[] = timed.map(({ moment, at }) => ({
     id: moment.id,
-    trackId: moment.userId,
     start: at,
     end: at + clipDurationMs(moment),
     kind: clipKindOf(moment),
     placement: 'captured',
-    lane: 0,
     moment,
   }));
 
@@ -345,169 +300,18 @@ export const buildConcertTimeline = (options: {
     const start = segment.start + Math.min(index * 5000, Math.max(0, length - 1000));
     clips.push({
       id: moment.id,
-      trackId: moment.userId,
       start,
       end: start + clipDurationMs(moment),
       kind: clipKindOf(moment),
       placement: 'song',
-      lane: 0,
       moment,
     });
   }
 
   clips.sort(byStart);
 
-  const trackMap = new Map<string, Track>();
-  for (const clip of clips) {
-    let track = trackMap.get(clip.trackId);
-    if (!track) {
-      const isMe = Boolean(currentUserId && clip.trackId === currentUserId);
-      track = {
-        id: clip.trackId,
-        label: isMe ? '@tú' : handleOf(clip.moment),
-        avatarUrl: clip.moment.avatarUrl ?? null,
-        isMe,
-        lanes: 1,
-        clips: [],
-      };
-      trackMap.set(clip.trackId, track);
-    }
-    track.clips.push(clip);
-  }
-  // First to record goes on top; your own track always last, like the design.
-  const tracks = [...trackMap.values()].sort(
-    (left, right) => Number(left.isMe) - Number(right.isMe) || left.clips[0].start - right.clips[0].start,
-  );
-  for (const track of tracks) track.lanes = assignLanes(track.clips);
-
   const start = clips.length ? clips[0].start : new Date(startsAt).getTime();
   const end = clips.length ? Math.max(...clips.map(clip => clip.end)) : start;
 
-  return { start, end, tracks, clips, segments, unplaced };
+  return { start, end, clips, segments, unplaced };
 };
-
-/** Clips covering concert time `t` (start inclusive, end exclusive). */
-export const clipsAt = (timeline: Pick<ConcertTimeline, 'clips'>, t: number) =>
-  timeline.clips.filter(clip => clip.start <= t && t < clip.end);
-
-/**
- * Default angle among overlapping clips: most viewed, then most liked, then
- * the one with more left to play (fewer cuts), then the earliest upload, then
- * id (stable). Without view counts (older backend) views are all 0 and likes
- * decide.
- */
-export const rankClips = (clips: Clip[], t: number) =>
-  [...clips].sort(
-    (left, right) =>
-      (right.moment.views ?? 0) - (left.moment.views ?? 0)
-      || (right.moment.likes ?? 0) - (left.moment.likes ?? 0)
-      || (right.end - t) - (left.end - t)
-      || left.moment.createdAt.localeCompare(right.moment.createdAt)
-      || left.id.localeCompare(right.id),
-  );
-
-/**
- * The clip on screen and since when (concert time). While it has played less
- * than MIN_HOLD_MS, the default rule does not cut away from it to a more
- * popular angle; it only leaves when it ends.
- */
-export type Hold = { clipId: string; since: number } | null;
-
-export const holdApplies = (hold: Hold, clip: Clip | undefined, t: number) =>
-  Boolean(hold && clip && t - hold.since < MIN_HOLD_MS);
-
-/**
- * The clip on screen at `t`. A manual choice (the viewer tapped another
- * angle) wins while that clip still covers `t`; after that the default rule
- * resumes. The default rule never cuts away from the current clip (`hold`)
- * before it has played MIN_HOLD_MS, unless it ends first.
- */
-export const pickClip = (
-  timeline: Pick<ConcertTimeline, 'clips'>,
-  t: number,
-  manual: ManualChoice = null,
-  hold: Hold = null,
-): Clip | null => {
-  const candidates = clipsAt(timeline, t);
-  if (candidates.length === 0) return null;
-  if (manual) {
-    const chosen = candidates.find(clip => clip.id === manual.clipId);
-    if (chosen) return chosen;
-  }
-  if (hold) {
-    const current = candidates.find(clip => clip.id === hold.clipId);
-    if (holdApplies(hold, current, t)) return current as Clip;
-  }
-  return rankClips(candidates, t)[0];
-};
-
-/** Whether a manual choice still applies at `t` (else it should be dropped). */
-export const manualStillApplies = (timeline: Pick<ConcertTimeline, 'clips'>, t: number, manual: ManualChoice) =>
-  Boolean(manual && clipsAt(timeline, t).some(clip => clip.id === manual.clipId));
-
-/** Start of the first clip strictly after `t`, for jumping over silent gaps. */
-export const nextClipStart = (timeline: Pick<ConcertTimeline, 'clips'>, t: number): number | null => {
-  let best: number | null = null;
-  for (const clip of timeline.clips) {
-    if (clip.start > t && (best === null || clip.start < best)) best = clip.start;
-  }
-  return best;
-};
-
-/**
- * Where playback really is for a requested time: inside a clip it stays put;
- * in a gap it jumps to the next clip; past the last clip it is the end.
- */
-export const resolvePlayhead = (
-  timeline: Pick<ConcertTimeline, 'clips'>,
-  t: number,
-  manual: ManualChoice = null,
-  hold: Hold = null,
-): { t: number; clip: Clip | null; ended: boolean } => {
-  const clip = pickClip(timeline, t, manual, hold);
-  if (clip) return { t, clip, ended: false };
-  const next = nextClipStart(timeline, t);
-  if (next === null) return { t, clip: null, ended: true };
-  return { t: next, clip: pickClip(timeline, next, null), ended: false };
-};
-
-/**
- * The next cut after `t` (to preload and pre-seek the clip it cuts to): walks
- * the following decision points (clip boundaries and the end of the minimum
- * hold) until the pick changes — a cut to a more popular angle, the end of
- * the current clip, or the start after a gap. `at` is the concert time the
- * incoming clip starts playing from (after a gap: its own start).
- */
-export const upcomingCut = (
-  timeline: Pick<ConcertTimeline, 'clips'>,
-  t: number,
-  manual: ManualChoice = null,
-  hold: Hold = null,
-): { clip: Clip; at: number } | null => {
-  const current = pickClip(timeline, t, manual, hold);
-  const boundaries = new Set<number>();
-  for (const clip of timeline.clips) {
-    if (clip.start > t) boundaries.add(clip.start);
-    if (clip.end > t) boundaries.add(clip.end);
-  }
-  if (hold && hold.since + MIN_HOLD_MS > t) boundaries.add(hold.since + MIN_HOLD_MS);
-  for (const at of [...boundaries].sort((left, right) => left - right)) {
-    const keep = manual && manualStillApplies(timeline, at, manual) ? manual : null;
-    const resolved = resolvePlayhead(timeline, at, keep, hold);
-    if (!resolved.clip) return null;
-    if (resolved.clip.id !== current?.id) return { clip: resolved.clip, at: resolved.t };
-  }
-  return null;
-};
-
-/** The next clip that will take the screen after `t` (see upcomingCut). */
-export const upcomingClip = (
-  timeline: Pick<ConcertTimeline, 'clips'>,
-  t: number,
-  manual: ManualChoice = null,
-  hold: Hold = null,
-): Clip | null => upcomingCut(timeline, t, manual, hold)?.clip ?? null;
-
-/** Where inside `clip` (seconds from its first frame) concert time `t` falls. */
-export const clipOffsetSec = (clip: Pick<Clip, 'start' | 'end'>, t: number) =>
-  Math.max(0, Math.min(t, clip.end) - clip.start) / 1000;

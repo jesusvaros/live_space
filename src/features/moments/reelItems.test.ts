@@ -8,7 +8,6 @@ import {
   reelFit,
   reelHasBothKinds,
   reelIndexAfterChange,
-  reelIndexOfSong,
   reelSongStarts,
   reelVideoPreload,
 } from './reelItems';
@@ -102,8 +101,6 @@ describe('song markers', () => {
   it('marks the first moment of every song', () => {
     const reel = reelOf([moment('a', 2), moment('b', 4), moment('c', 12), moment('d', 22), moment('late', null)]);
     expect([...reelSongStarts(reel)]).toEqual([0, 2, 3]);
-    expect(reelIndexOfSong(reel, 's2')).toBe(2);
-    expect(reelIndexOfSong(reel, 'nope')).toBe(-1);
   });
 });
 
