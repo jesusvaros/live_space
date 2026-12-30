@@ -22,6 +22,11 @@
 //  9. Parsers without a performer field run their title through these rules
 //     instead of using the raw title as the artist.
 // 10. The caller records where a name came from (rule `reason`).
+// 11. The name of the night is not a performer: «HypeMe! Fest nº7», «Folk &
+//     Metal Fest 2027», «Aniversari WOLF». When a bill follows it
+//     («Aniversari WOLF - Guim i Model Man») the bill gives the artists and
+//     the label is kept as the tour name; alone, it yields no artist and the
+//     line-up has to come from the event page (lineupFromText.ts).
 
 export type ArtistNameCleanup = {
   names: string[];
@@ -51,7 +56,7 @@ const NOT_ARTIST_PATTERNS: RegExp[] = [
   /\bjam session\b/i,
   /^(?:open mic|karaoke)\b/i,
   // "Mujeres + Invitados": guests without a name are not a performer.
-  /^(?:invitad[oa]s?|convidat?s?|(?:special )?guests?|y m[aá]s|and more|sorpresa)$/i,
+  /^(?:(?:(?:artistas?|bandas?|grupos?) )?invitad[oa]s?|convidat?s?|(?:special )?guests?|talde gonbidatuak?|y m[aá]s|and more|sorpresa)$/i,
 ];
 
 const SERIES_PREFIX_RE = /^(?:cicle|ciclo|cycle|the jazz room|viatge pel jazz|serie|series)\b[^:]*:\s*/i;
@@ -82,6 +87,15 @@ const CONJUNCTION_SPLIT_RE =
   /\s+(?:i|y|Y|amb|AMB|meets|Meets|feat\.?|Feat\.?|FEAT\.?|ft\.?|Ft\.?|featuring|with|With|con|Con|CON)\s+/;
 
 const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+// Rule 11. «Fest» and «Festival» as whole words («Manifest» is a band), and
+// an anniversary night named after the venue or promoter. «Marilia 30
+// Aniversario» is an artist's tour and is left alone.
+const EVENT_LABEL_RE = /(?<![\p{L}\d])fest(?:ival|ibal)?(?![\p{L}\d])|^aniversari[o]?(?![\p{L}\d])/iu;
+export const isEventLabel = (value: string | null | undefined): boolean => EVENT_LABEL_RE.test(collapse(value || ''));
+// «X presenta – A + B», «X presenta: A»: who puts the night on, not who plays.
+const PRESENTER_RE = /\spresentan?$/i;
+const BILL_SEPARATOR_RE = /\s\+\s|,\s|\s(?:i|y|amb|con|and|&)\s/;
 const wordCount = (value: string): number => collapse(value).split(' ').filter(Boolean).length;
 const matchKey = (value: string): string =>
   collapse(
@@ -195,6 +209,19 @@ const splitSubtitle = (value: string): { head: string; extraArtists: string[]; t
   if (segments.length < 2) return { head: value, extraArtists: [], tourName: null };
   const [head, ...rest] = segments;
   const tail = rest.join(' - ');
+  // Rule 11: the bill after the name of the night. A long run of words
+  // without a separator («Rock N Roses Fest - Guns N´Roses Whitesnake
+  // Motorhead», the bands a tribute night covers) is not taken for one.
+  const labelled = isEventLabel(head) || PRESENTER_RE.test(head);
+  if (
+    labelled &&
+    rest.length === 1 &&
+    !TOUR_WORDS_RE.test(tail) &&
+    !isEventLabel(tail) &&
+    (BILL_SEPARATOR_RE.test(tail) || wordCount(tail) <= 3)
+  ) {
+    return { head: tail, extraArtists: [], tourName: head.replace(PRESENTER_RE, '') };
+  }
   const looksLikeSecondArtist =
     rest.length === 1 &&
     !TOUR_WORDS_RE.test(tail) &&
@@ -207,15 +234,17 @@ const splitSubtitle = (value: string): { head: string; extraArtists: string[]; t
 // "Triángulo de Amor Bizarro. Teloneros: Rufus T. Firefly",
 // "Hinds (support: Las Odio)", "Carolina Durante con invitados: Sexy Zebras".
 const SUPPORT_MARKER_RE =
-  /\s*[.,;(]?\s*(?:\+\s*|con\s+|amb\s+)?(?:teloner[oa]s?|support(?:ing)?(?:\s+acts?)?|soporte|invitad[oa]s?|convidat?s?|special\s+guests?|opening(?:\s+acts?)?|apertura|acompañad[oa]s?\s+de)\s*:\s*/i;
+  /\s*[.,;(]?\s*(?:\+\s*|[-–—]\s+|con\s+|amb\s+)?(?:teloner[oa]s?|support(?:ing)?(?:\s+acts?)?|soporte|(?:(?:artistas?|bandas?|grupos?)\s+)?invitad[oa]s?|convidat?s?|special\s+guests?|opening(?:\s+acts?)?|apertura|acompañad[oa]s?\s+de)\s*:\s*/i;
 const BILL_PREFIX_RE =
   /^(?:(?:doble|triple|cu[aá]druple)\s+(?:concierto|concert|cartel|bolo)|(?:concierto|concert|cartel)\s+(?:doble|triple))\s*[:\-–—]?\s*/i;
 
 const splitSupportActs = (value: string): { head: string; support: string[] } => {
   const match = value.match(SUPPORT_MARKER_RE);
-  if (!match || match.index === undefined || match.index === 0) return { head: value, support: [] };
+  if (!match || match.index === undefined) return { head: value, support: [] };
   const head = collapse(value.slice(0, match.index));
   const rest = collapse(value.slice(match.index + match[0].length).replace(/\)\s*$/, ''));
+  // One piece of a bill already split on "+": «Artista invitado: Pipe Núñez».
+  if (!head && rest) return { head: rest, support: [] };
   if (!head || !rest) return { head: value, support: [] };
   return { head, support: rest.split(/\s+\+\s+|,\s+|\s+(?:y|i|and|&)\s+(?=[A-ZÀ-Ý])/).map(collapse).filter(Boolean) };
 };
@@ -234,6 +263,10 @@ const splitColon = (value: string): { names: string[] | null; text: string; tour
   const left = collapse(value.slice(0, colon));
   const right = collapse(value.slice(colon + 1));
   if (!right) return { names: null, text: left, tourName: null };
+  // "Chavalada Sound presenta: BAF", "Inverfest presenta: Carmesí".
+  if (PRESENTER_RE.test(left)) return { names: null, text: right, tourName: null };
+  // Rule 11: "Festival de Jazz: Chano Domínguez".
+  if (isEventLabel(left) && !isEventLabel(right)) return { names: null, text: right, tourName: left };
   // "Oremi Afrojazz: Roman Filiu, Noslen Ortega i Gastón Joya" and
   // "Radar Joven: Joaquín Fénix + La Niña Paracaídas" name the line-up after
   // the colon.
@@ -265,13 +298,18 @@ export const cleanArtistName = (raw: string | null | undefined): ArtistNameClean
   const colon = splitColon(billHead);
   if (colon.names) return { names: [], tourName: null, reason: 'not-artist' };
 
-  const subtitle = splitSubtitle(colon.text);
-  const tourName = subtitle.tourName ?? colon.tourName;
+  // The bill is split before the subtitle, so a dash inside the first act
+  // ("PETER POWER -VYNIL SET- + MÖNT + BISONTE", "Aniversari WOLF - FUET! +
+  // Comic Sans") does not turn the rest of the night into a tour name.
+  const acts = colon.text.split(/\s+\+\s+/).map(collapse).filter(Boolean);
+  const subtitles = (acts.length > 0 ? acts : [colon.text]).map(splitSubtitle);
+  const tourName = subtitles[0].tourName ?? colon.tourName;
 
   // Headliner first, then the rest of the bill in the order printed.
-  const heads = [subtitle.head, ...subtitle.extraArtists, ...support].flatMap((head) =>
-    // "Stivijoes+Gomz" too, but not "C+C Music Factory".
-    head.split(/\s+\+\s+|(?<=\p{L}{3})\+(?=\p{L}{3})/u).map(collapse).filter(Boolean),
+  const heads = [...subtitles.flatMap((subtitle) => [subtitle.head, ...subtitle.extraArtists]), ...support].flatMap(
+    (head) =>
+      // "Stivijoes+Gomz" too, but not "C+C Music Factory".
+      head.split(/\s+\+\s+|(?<=\p{L}{3})\+(?=\p{L}{3})/u).map(collapse).filter(Boolean),
   );
   const names: string[] = [];
   for (const head of heads) {
@@ -279,9 +317,11 @@ export const cleanArtistName = (raw: string | null | undefined): ArtistNameClean
     // presentation, not the rest of the bill.
     const decorated = stripDecorations(head);
     const withoutFriends = stripFriends(decorated);
-    if (!withoutFriends) continue;
+    // Rule 11, before the names are told apart: "PURO ROCK FEST Trib LEÑO,
+    // ROSENDO Y BARRICADA" is one label, not a festival and two bands.
+    if (!withoutFriends || isEventLabel(withoutFriends)) continue;
     for (const part of splitCollaborations(withoutFriends)) {
-      if (part && !isNotArtist(part)) names.push(part);
+      if (part && !isNotArtist(part) && !isEventLabel(part)) names.push(part);
     }
   }
 

@@ -1,6 +1,7 @@
 import type { AiExtractionPayload, NormalizedArtist, NormalizedEvent, EventType } from '../types/domain.js';
 import type { ScrapeSource, StagingEventRecord } from '../types/scrape.js';
-import { cleanArtistName } from './cleanArtistName.js';
+import { cleanArtistName, isEventLabel } from './cleanArtistName.js';
+import { lineupFromDescription } from './lineupFromText.js';
 import { extractOffer } from './extractOffer.js';
 import { extractImageUrl } from './extractImage.js';
 import { normalizeArtistNames } from './normalizeArtist.js';
@@ -308,9 +309,16 @@ export const normalizeStagingEvent = (
   );
   // Rows captured before parsers cleaned their titles still carry
   // "Morat - YEM World Tour" as the artist, so the rules run here as well.
-  const artistResult = normalizeArtistNames(
+  const titledArtists = normalizeArtistNames(
     (record.extracted_artist_names || []).flatMap((name) => cleanArtistName(splitTitleStatus(name).title).names),
   );
+  // A festival night keeps its own name («HypeMe! Fest nº7») and that name is
+  // not an artist; its line-up, when the page spells it out, is in the text.
+  const describedLineup =
+    titledArtists.artists.length === 0 && isEventLabel(title)
+      ? lineupFromDescription(typeof rawPayload.description === 'string' ? rawPayload.description : undefined)
+      : [];
+  const artistResult = describedLineup.length > 0 ? normalizeArtistNames(describedLineup) : titledArtists;
   const titleCleanup = cleanArtistName(title);
   // Undated texts ("8 septiembre") resolve against the capture date, not the
   // processing date, so reprocessing an old row never jumps it a year ahead.

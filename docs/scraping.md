@@ -660,6 +660,50 @@ generado. Una foto del público nunca hace de avatar ni de portada
 Encontrar un artista en una agenda española no demuestra su nacionalidad: las
 altas sin identidad verificada usan `country_code = ZZ` hasta el enriquecimiento.
 
+### Festivales y noches con varios artistas
+
+Una noche de festival conserva su nombre («HypeMe! Fest nº7») y enlaza cada
+artista por separado, con el cabeza de cartel primero. El nombre de la noche
+nunca es un artista:
+
+- `cleanArtistName.ts` (regla 11) no devuelve artista para un título con
+  «Fest» o «Festival» como palabra entera («Manifest» es un grupo) ni para
+  uno que empieza por «Aniversari(o)». Si detrás viene el cartel («Aniversari
+  WOLF - Guim i Model Man», «Festival de Jazz: Chano Domínguez») los artistas
+  salen del cartel y el nombre queda como gira. «X presenta: A» y «X presenta
+  – A + B» dan A y B, no X.
+- El cartel se parte antes que el subtítulo («PETER POWER -VYNIL SET- + MÖNT
+  + BISONTE» son tres), y un invitado con nombre es un artista más («BEN YART
+  + Artista invitado: Pipe Núñez»); «+ artista invitado» sin nombre no es
+  nadie. Los nombres con conjunción no se tocan: «Ciro y los Persas», «Leo
+  Sidran & The Groovy French Band», «Sons of Aguirre & Scila»; «Los Planetas
+  & Niño de Elche» son dos.
+- Cuando el título solo nombra la noche, el cartel se busca en la descripción
+  que trae la fuente (`lineupFromText.ts`): una lista de tres nombres o más
+  justo detrás de «con», «cartel:», «line-up:», «actúan»…, hasta el final de
+  la frase («Este 2027 con Teo Lucadamo, Los Vinagres, Las dianas, Perfecto
+  Miserable y Helicóptero Boom»). Una lista con géneros («Punk Rock, Rock
+  Alternativo y Post-Grunge») o que parece una frase no cuenta: mejor sin
+  artistas que con uno inventado. Sala Malandar ya envía esa descripción.
+- Si no hay cartel legible, el concierto se publica sin artistas (todas las
+  fuentes activas son dato estructurado) en vez de con un artista falso.
+
+Lo que no cubre: los carteles que solo están en la imagen o en prosa («la
+legendaria banda asturiana AVALANCH, quien liderará el festival»), y las
+fuentes que no envían descripción (16 Toneladas, Repvblicca, Sala Vol, Honky
+Tonk). Al volver a capturar un concierto ya publicado solo se añaden
+artistas, nunca se quitan: los que sobraban se quitaron con la migración
+`20261231180000_festival_lineups.sql` (18 «artistas» con nombre de noche, 25
+conciertos), que además pone el cartel de HypeMe! Fest, Metal Orange Fest,
+Folk & Metal Fest y tres noches del aniversario de Wolf.
+
+La misma migración devuelve a su año 34 conciertos de Sala Malandar. El año
+sale del orden del listado, y el parser lo leía en un navegador, donde el
+carrusel de carteles (Swiper) recoloca sus diapositivas: una noche de mayo
+delante de las de diciembre adelantó un año todo lo anterior a febrero
+(HypeMe aparecía el 30 de enero de 2028). Ahora las tarjetas se leen en el
+orden de la lista y el carrusel solo aporta el cartel.
+
 ### Redes de los artistas
 
 `npm run enrich:links` (paso del workflow, `continue-on-error`) rellena
