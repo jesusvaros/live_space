@@ -11,6 +11,8 @@ export type EventInfo = {
   id: string;
   name: string;
   startsAt: string;
+  /** events.time_tbc: the day is known, the time is not (startsAt is anchored at 20:00). */
+  timeTbc?: boolean;
   endsAt: string | null;
   /** events.city, else the venue's city. */
   city: string | null;

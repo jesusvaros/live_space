@@ -400,7 +400,7 @@ export const fetchUpcomingCities = async (startIso: string, endIso: string): Pro
 const httpsOnly = (url: string | null | undefined) => (url && url.startsWith('https://') ? url : null);
 
 const MAP_EVENT_SELECT = `
-  id,name,starts_at,city,venue_place_id,image_url,poster_thumb_url,poster_url,
+  id,name,starts_at,time_tbc,city,venue_place_id,image_url,poster_thumb_url,poster_url,
   event_artists (
     billing_order,is_headliner,
     artist:artists!event_artists_artist_id_fkey (id,name)
@@ -411,6 +411,8 @@ export type MapEvent = {
   id: string;
   name: string;
   starts_at: string;
+  /** The day is known, the time is not (starts_at is anchored at 20:00). */
+  time_tbc?: boolean;
   city: string;
   cover_image_url: string | null;
   /** The concert's own poster: R2 thumbnail, card size, then the https original. Never a fan photo. */
@@ -440,6 +442,7 @@ export const mapMapEvent = (
     id: String(row.id),
     name: String(row.name ?? ''),
     starts_at: String(row.starts_at ?? ''),
+    ...(row.time_tbc === true ? { time_tbc: true } : {}),
     city: String(row.city ?? ''),
     // Always the concert's poster, never a fan photo: our R2 copies (small,
     // then card size) and, until it is mirrored, the original if it is https.

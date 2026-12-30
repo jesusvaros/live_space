@@ -61,17 +61,46 @@ const NOTIFY_BEFORE_MS = 30 * 60 * 1000;
 
 const activeStatuses = new Set(['reserved', 'paid']);
 
+type Start = { startsAt: string; timeTbc?: boolean };
+
+/** Noon of the concert's day, on this phone's clock. */
+const noonOf = (start: number) => {
+  const noon = new Date(start);
+  noon.setHours(12, 0, 0, 0);
+  return noon.getTime();
+};
+
+/**
+ * From when the ticket or the merch code floats: a few hours before doors.
+ * A concert without an announced time (time_tbc) only has its day (its start
+ * is anchored at 20:00): there, from noon, so it is at hand whenever it is.
+ */
+const showFrom = (event: Start) => {
+  const start = Date.parse(event.startsAt);
+  return event.timeTbc ? Math.min(noonOf(start), start - SHOW_BEFORE_MS) : start - SHOW_BEFORE_MS;
+};
+
+/**
+ * When the phone reminds of a ticket or a merch code: half an hour before the
+ * concert. Without an announced time there is no «half an hour before»: the
+ * reminder goes out at noon that day instead of at a made-up 19:30.
+ */
+export const reminderAt = (event: Start) => {
+  const start = Date.parse(event.startsAt);
+  return new Date(event.timeTbc ? noonOf(start) : start - NOTIFY_BEFORE_MS);
+};
+
 export const orderWindow = (order: Pick<MerchOrder, 'event' | 'expiresAt'>) => {
   if (!order.event) return null;
   const start = Date.parse(order.event.startsAt);
   const end = order.expiresAt ? Date.parse(order.expiresAt) : start + FALLBACK_AFTER_START_MS;
-  return { start, from: start - SHOW_BEFORE_MS, to: end };
+  return { start, from: showFrom(order.event), to: end };
 };
 
 /** A saved ticket floats from a few hours before doors until 6 h after. */
-export const ticketIsLive = (event: Pick<TicketEvent, 'startsAt'>, now: number) => {
+export const ticketIsLive = (event: Pick<TicketEvent, 'startsAt' | 'timeTbc'>, now: number) => {
   const start = Date.parse(event.startsAt);
-  return now >= start - SHOW_BEFORE_MS && now <= start + 6 * HOUR;
+  return now >= showFrom(event) && now <= start + 6 * HOUR;
 };
 
 /** The code floats from a few hours before the concert until the reservation is released. */
@@ -195,7 +224,7 @@ const ConcertDock: React.FC = () => {
             key: `ticket:${event.id}`,
             title: 'Tu entrada, a mano',
             body: event.name,
-            at: new Date(Date.parse(event.startsAt) - NOTIFY_BEFORE_MS),
+            at: reminderAt(event),
             path: `/event/${event.id}`,
           }).catch(() => undefined);
         });
@@ -226,7 +255,7 @@ const ConcertDock: React.FC = () => {
             key: `merch:${order.id}`,
             title: `Tu merch de ${order.event!.name}`,
             body: `Código ${order.pickupCode} · ${order.pickupPoint}`,
-            at: new Date(span.start - NOTIFY_BEFORE_MS),
+            at: reminderAt(order.event!),
             path: `/pedidos/${order.id}`,
           }).catch(() => undefined);
         });

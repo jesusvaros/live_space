@@ -166,6 +166,15 @@ describe('mapSearchRows', () => {
     });
     expect(mapSearchRows(null)).toEqual([]);
   });
+
+  it('keeps «hora por confirmar» for the concerts that say so', () => {
+    const [known, unknown] = mapSearchRows([
+      { kind: 'event', id: 'e1', title: 'A', starts_at: '2027-01-01T20:00:00Z', time_tbc: false, pos: 1 },
+      { kind: 'event', id: 'e2', title: 'B', starts_at: '2027-01-02T19:00:00Z', time_tbc: true, pos: 2 },
+    ]);
+    expect(known.timeTbc).toBeUndefined();
+    expect(unknown.timeTbc).toBe(true);
+  });
 });
 
 describe('matchTier', () => {

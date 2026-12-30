@@ -26,6 +26,7 @@ import PastConcertsSection from '../features/events/PastConcertsSection';
 import type { EventListItem } from '../features/events/types';
 import { NAV_CLEARANCE } from '../components/BottomNav';
 import { askForAccount } from '../auth/askForAccount';
+import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 
 type ArtistTab = 'shows' | 'moments' | 'about';
 
@@ -230,7 +231,9 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
   ];
 
   const concertSubtitle = (event: ArtistProfileEvent) => {
-    const time = new Date(event.starts_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    const time = event.time_tbc
+      ? TIME_TBC_LABEL
+      : new Date(event.starts_at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     return [event.venue_place?.city || event.city, time].filter(Boolean).join(' · ');
   };
 

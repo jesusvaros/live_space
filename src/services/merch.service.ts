@@ -49,7 +49,7 @@ export type MerchOrder = {
   cancelledAt: string | null;
   expiresAt: string | null;
   lines: MerchOrderLine[];
-  event: { name: string; startsAt: string; endsAt: string | null; venueName: string | null; city: string | null } | null;
+  event: { name: string; startsAt: string; timeTbc?: boolean; endsAt: string | null; venueName: string | null; city: string | null } | null;
 };
 
 /** How a seller sells at one concert. */
@@ -99,7 +99,7 @@ const ORDER_BASE = 'id,event_id,seller_subject_id,status,total_cents,pickup_code
 const ORDER_AT_STAND = ',payment_method,expires_at,cancelled_at,paid_cents';
 const ORDER_RELATIONS =
   ',lines:merch_order_lines(item_name,variant_label,quantity,unit_price_cents)' +
-  ',event:events(name,starts_at,ends_at,city,venue:venue_places!events_venue_place_id_fkey(name))';
+  ',event:events(name,starts_at,time_tbc,ends_at,city,venue:venue_places!events_venue_place_id_fkey(name))';
 
 let atStandSchema: boolean | null = null;
 
@@ -145,6 +145,7 @@ const mapOrder = (row: any): MerchOrder => ({
     ? {
         name: row.event.name,
         startsAt: row.event.starts_at,
+        ...(row.event.time_tbc === true ? { timeTbc: true } : {}),
         endsAt: row.event.ends_at ?? null,
         venueName: row.event.venue?.name ?? null,
         city: row.event.city ?? null,

@@ -15,7 +15,8 @@ const cacheKey = (path: string) => `https://tickets.livespace.local/${path}`;
 const KEEP_AFTER_START_MS = 12 * 60 * 60 * 1000;
 
 export type TicketFile = { path: string; isPdf: boolean };
-export type TicketEvent = { id: string; name: string; startsAt: string };
+/** timeTbc: the day is known, the time is not (startsAt is anchored at 20:00). */
+export type TicketEvent = { id: string; name: string; startsAt: string; timeTbc?: boolean };
 
 export { isTicketFileOk } from '../features/tickets/ticketFile';
 
@@ -88,9 +89,9 @@ export const ticketsService = {
   async upcoming(userId: string, now = Date.now()): Promise<TicketEvent[]> {
     const folders = (await listFolder(userId)).filter(entry => !entry.id).map(entry => entry.name);
     if (folders.length === 0) return [];
-    const { data, error } = await supabase.from('events').select('id,name,starts_at').in('id', folders).eq('status', 'published');
+    const { data, error } = await supabase.from('events').select('id,name,starts_at,time_tbc').in('id', folders).eq('status', 'published');
     if (error) throw error;
-    const events = (data || []) as { id: string; name: string; starts_at: string }[];
+    const events = (data || []) as { id: string; name: string; starts_at: string; time_tbc?: boolean }[];
     const over = events.filter(event => Date.parse(event.starts_at) + KEEP_AFTER_START_MS < now);
     for (const event of over) {
       const files = await ticketsService.list(userId, event.id).catch(() => []);
@@ -98,7 +99,7 @@ export const ticketsService = {
     }
     return events
       .filter(event => !over.includes(event))
-      .map(event => ({ id: event.id, name: event.name, startsAt: event.starts_at }))
+      .map(event => ({ id: event.id, name: event.name, startsAt: event.starts_at, ...(event.time_tbc ? { timeTbc: true } : {}) }))
       .sort((left, right) => left.startsAt.localeCompare(right.startsAt));
   },
 };

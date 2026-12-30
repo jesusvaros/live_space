@@ -60,6 +60,13 @@ describe('searchSubtitle', () => {
     expect(searchSubtitle(hits[6], now)).toBe('@rosa_fan · Sevilla');
   });
 
+  it('never shows the hour of a concert whose time is not announced', () => {
+    // time_tbc: startsAt is anchored at 20:00 in Madrid, which nobody announced.
+    const tbc = { ...hits[5], startsAt: '2027-01-15T19:00:00Z', timeTbc: true };
+    expect(searchSubtitle(tbc, now)).toBe('vie · Hora por confirmar · La Riviera · Madrid');
+    expect(searchSubtitle(tbc, now)).not.toContain('20:00');
+  });
+
   it('leaves out what it does not know', () => {
     expect(searchSubtitle(hits[1], now)).toBe('');
     expect(searchSubtitle({ ...hits[0], subtitle: null, upcoming: 0, city: 'Barcelona' }, now)).toBe('Barcelona');

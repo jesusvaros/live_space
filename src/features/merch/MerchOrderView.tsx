@@ -12,8 +12,12 @@ type MerchOrderViewProps = {
   error?: string;
 };
 
-const concertDate = (iso: string) => {
-  const text = new Date(iso).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+/** «Sábado, 14 de noviembre, 21:30»; the day and «hora por confirmar» while the time is not announced. */
+export const concertDate = (iso: string, timeTbc = false) => {
+  const date = new Date(iso);
+  const text = timeTbc
+    ? `${date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, hora por confirmar`
+    : date.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
@@ -31,7 +35,7 @@ const MerchOrderView: React.FC<MerchOrderViewProps> = ({ order, qr, onCancel, ca
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-app-accent">Merch de</p>
           <p className="font-display text-2xl font-bold leading-tight text-app-ink">{order.event.name}</p>
           <p className="text-sm text-[#c9c5bd]">
-            {[concertDate(order.event.startsAt), order.event.venueName].filter(Boolean).join(' · ')}
+            {[concertDate(order.event.startsAt, order.event.timeTbc === true), order.event.venueName].filter(Boolean).join(' · ')}
           </p>
         </Link>
       ) : null}

@@ -30,7 +30,7 @@ type ConcertSliderProps = {
   selectedId: string | null;
   /** Still looking for concerts: placeholders instead of «no está». */
   loading: boolean;
-  when: (iso: string) => string;
+  when: (event: Pick<EventListItem, 'starts_at' | 'time_tbc'>) => string;
   onSelect: (slide: ConcertSlide<EventListItem>) => void;
   onNotFound: () => void;
   labelledBy?: string;
@@ -178,7 +178,7 @@ const ConcertSlider: React.FC<ConcertSliderProps> = ({
                 ) : null}
                 <span className="line-clamp-2 font-display text-[17px] font-bold leading-tight text-app-ink">{title}</span>
                 {venue ? <span className="truncate text-[13px] text-[#c9c5bd]">{venue}</span> : null}
-                <span className="truncate text-[13px] font-semibold text-app-ink">{when(event.starts_at)}</span>
+                <span className="truncate text-[13px] font-semibold text-app-ink">{when(event)}</span>
               </span>
               {/* The shape says it: an empty square to tick, a ticked one once chosen. */}
               <span

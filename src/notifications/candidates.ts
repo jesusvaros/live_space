@@ -74,13 +74,18 @@ export type CandidateInput = {
 
 export const concertDayNotice = (profileId: string, event: EventInfo, timezone: string): Notice => {
   const place = placeOf(event);
-  const time = clockLabel(event.startsAt, timezone);
+  const what = place ? `Hoy: ${subjectOf(event)} en ${place}` : `Hoy: ${subjectOf(event)}`;
   return {
     type: 'concert_day',
     profileId,
     dedupeKey: dedupeKey('concert_day', event.id),
-    title: place ? `Hoy: ${subjectOf(event)} en ${place} a las ${time}` : `Hoy: ${subjectOf(event)} a las ${time}`,
-    body: 'Que lo disfrutes. Si grabas algo, luego lo subes en un momento.',
+    // Without an announced time (time_tbc) the reminder still goes out that
+    // day, in its usual window, but never names the 20:00 the start is
+    // anchored at: it says the time is not confirmed.
+    title: event.timeTbc ? what : `${what} a las ${clockLabel(event.startsAt, timezone)}`,
+    body: event.timeTbc
+      ? 'La hora aún no está confirmada: mírala antes de salir.'
+      : 'Que lo disfrutes. Si grabas algo, luego lo subes en un momento.',
     route: `/event/${event.id}`,
     channel: 'conciertos',
     priority: 'high',

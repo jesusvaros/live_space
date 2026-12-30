@@ -6,7 +6,16 @@ import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 
 import { FESTIVALS, festivalPath } from '../landing/festivals.js';
-import { eventJsonLd, itemListJsonLd, placeJsonLd, type SeoArtist, type SeoEvent, type SeoVenue } from '../seo/jsonLd.js';
+import {
+  eventJsonLd,
+  eventStartDate,
+  eventWhenText,
+  itemListJsonLd,
+  placeJsonLd,
+  type SeoArtist,
+  type SeoEvent,
+  type SeoVenue,
+} from '../seo/jsonLd.js';
 import { PUBLIC_CITIES, publicPath } from '../seo/slug.js';
 import { buildVercelConfig, redirectStub } from '../seo/staticHosting.js';
 import { WEB_ANALYTICS_TAGS, withWebAnalytics } from '../seo/webAnalytics.js';
@@ -45,17 +54,6 @@ const madridDay = (value: string | Date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
     new Date(value),
   );
-
-const formatWhen = (value: string) =>
-  new Intl.DateTimeFormat('es-ES', {
-    timeZone: TIME_ZONE,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
 
 const formatDay = (day: string) =>
   new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(
@@ -193,7 +191,7 @@ const fetchCatalogue = async () => {
   const { data: eventRows, error: eventsError } = await supabase
     .from('events')
     .select(
-      'id,name,description,starts_at,ends_at,ticket_url,price_tiers,is_free,status,venue_place_id,event_artists(artist_id,is_headliner)',
+      'id,name,description,starts_at,time_tbc,ends_at,ticket_url,price_tiers,is_free,status,venue_place_id,event_artists(artist_id,is_headliner)',
     )
     .eq('status', 'published')
     .gte('starts_at', since)
@@ -252,7 +250,7 @@ const run = async () => {
     const venue = venueHref
       ? `<a href="${venueHref}">${escapeHtml(event.venue.name)}</a>`
       : escapeHtml(event.venue.name);
-    return `<li><a href="${eventPath(event)}">${escapeHtml(event.name)}</a> · ${venue} · <time datetime="${event.starts_at}">${escapeHtml(formatWhen(event.starts_at))}</time></li>`;
+    return `<li><a href="${eventPath(event)}">${escapeHtml(event.name)}</a> · ${venue} · <time datetime="${eventStartDate(event)}">${escapeHtml(eventWhenText(event))}</time></li>`;
   };
   const eventList = (items: SeoEvent[], empty: string) =>
     items.length > 0 ? `<ul>${items.map(eventItem).join('')}</ul>` : `<p>${escapeHtml(empty)}</p>`;
@@ -270,7 +268,7 @@ const run = async () => {
         return href ? `<a href="${href}">${escapeHtml(artist.name)}</a>` : escapeHtml(artist.name);
       })
       .join(', ');
-    const when = formatWhen(event.starts_at);
+    const when = eventWhenText(event);
     const lowest = event.price_tiers.length > 0 ? Math.min(...event.price_tiers.map((tier) => tier.price)) : null;
     const price = event.is_free ? 'Gratis' : lowest !== null ? `Desde ${lowest} €` : null;
     pages.push({
@@ -282,7 +280,7 @@ const run = async () => {
       body: [
         `<main>`,
         `<h1>${escapeHtml(event.name)} en ${escapeHtml(event.venue.name)}</h1>`,
-        `<p><time datetime="${event.starts_at}">${escapeHtml(when)}</time></p>`,
+        `<p><time datetime="${eventStartDate(event)}">${escapeHtml(when)}</time></p>`,
         `<p>${venueHref ? `<a href="${venueHref}">${escapeHtml(event.venue.name)}</a>` : escapeHtml(event.venue.name)}${
           venueLine(event.venue) ? ` · ${escapeHtml(venueLine(event.venue))}` : ''
         }</p>`,

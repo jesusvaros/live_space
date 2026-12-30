@@ -7,6 +7,8 @@ export type ManagedEvent = {
   id: string;
   name: string;
   starts_at: string;
+  /** The day is known, the time is not: starts_at is anchored at 20:00 and shown as «Hora por confirmar». */
+  time_tbc?: boolean;
   ends_at: string | null;
   ticket_url: string | null;
   image_url: string | null;
@@ -63,7 +65,7 @@ export type SetlistSong = {
 };
 
 const BASE_COLUMNS =
-  'id,name,starts_at,ends_at,ticket_url,image_url,poster_thumb_url,poster_url,image_source,status,city,venue_place_id,venue:venue_places(name),lineup:event_artists(artist_id,is_headliner,billing_order,artist:artists(id,name))';
+  'id,name,starts_at,time_tbc,ends_at,ticket_url,image_url,poster_thumb_url,poster_url,image_source,status,city,venue_place_id,venue:venue_places(name),lineup:event_artists(artist_id,is_headliner,billing_order,artist:artists(id,name))';
 
 type EventRowWithJoins = Omit<ManagedEvent, 'venue_name' | 'headliner' | 'manager_locked_fields' | 'schedule'> & {
   manager_locked_fields?: string[] | null;
@@ -83,6 +85,7 @@ const mapEvent = (row: EventRowWithJoins): ManagedEvent => {
     id: row.id,
     name: row.name,
     starts_at: row.starts_at,
+    time_tbc: row.time_tbc === true,
     ends_at: row.ends_at,
     ticket_url: row.ticket_url,
     image_url: row.image_url ?? null,
@@ -145,7 +148,7 @@ export const eventManagementService = {
   // event by its original name after a manager renames it.
   async updateEvent(
     eventId: string,
-    updates: Partial<Pick<ManagedEvent, 'name' | 'starts_at' | 'ticket_url' | 'image_url'>>,
+    updates: Partial<Pick<ManagedEvent, 'name' | 'starts_at' | 'time_tbc' | 'ticket_url' | 'image_url'>>,
   ): Promise<void> {
     const payload: Record<string, unknown> = { ...updates };
     if ('image_url' in updates) payload.image_source = updates.image_url ? 'manual' : null;

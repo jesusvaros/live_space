@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import Avatar from '../../../components/ui/Avatar';
 import { IconMap } from '../../../components/icons';
 import type { SearchHit } from '../services/discoverSearch.service';
+import { TIME_TBC_LABEL } from '../../events/upcomingListing';
 
 /** What a row needs to draw itself: a hit, or one kept in «Recientes». */
-export type SearchRowItem = Pick<SearchHit, 'kind' | 'id' | 'title' | 'subtitle' | 'city' | 'imageUrl' | 'startsAt'> & {
+export type SearchRowItem = Pick<SearchHit, 'kind' | 'id' | 'title' | 'subtitle' | 'city' | 'imageUrl' | 'startsAt' | 'timeTbc'> & {
   upcoming?: number | null;
 };
 
@@ -34,12 +35,14 @@ export const searchSubtitle = (item: SearchRowItem, now: Date = new Date()): str
   // The leaf beside it has the day and the month; the year only when the
   // month alone could be next year's or the one after.
   const farAway = date ? Math.abs(date.getTime() - now.getTime()) > 300 * 24 * 60 * 60 * 1000 : false;
+  // Without an announced time: the day, and that the time is not confirmed
+  // (never the 20:00 the start is anchored at).
   const when = date
-    ? [part(date, { weekday: 'short' }), part(date, { hour: '2-digit', minute: '2-digit' }), farAway ? part(date, { year: 'numeric' }) : null]
+    ? [part(date, { weekday: 'short' }), item.timeTbc ? null : part(date, { hour: '2-digit', minute: '2-digit' }), farAway ? part(date, { year: 'numeric' }) : null]
         .filter(Boolean)
         .join(' ')
     : null;
-  return [when, item.subtitle, item.city].filter(Boolean).join(' · ');
+  return [when, date && item.timeTbc ? TIME_TBC_LABEL : null, item.subtitle, item.city].filter(Boolean).join(' · ');
 };
 
 // Each kind has its own silhouette, so a mixed list reads without labels or

@@ -260,6 +260,25 @@ significa que la fuente dice la hora. `normalizeStagingEvent` marca entonces
 funcionan igual y el concierto no figura como empezado desde medianoche. La app
 muestra «Hora por confirmar» en lugar de la hora y nunca «Ahora».
 
+Las 20:00 no se enseñan en ningún sitio (`TIME_TBC_LABEL`, `upcomingListing.ts`):
+
+- **App:** Inicio («Para ti», «Lo que sigues», próximos), la agenda de sala y
+  artista, la página del concierto, tu próximo concierto en el perfil, la hoja
+  del mapa, los resultados del buscador (`search_all` devuelve `time_tbc`), el
+  slider de subir (solo el día), el pedido de merch y la lista de Gestión.
+- **Gestión:** el formulario del concierto avisa de que no hay hora. Cambiarla,
+  o marcar «La hora de arriba es la buena», la da por anunciada: el trigger
+  `events_time_set_by_person` apaga `time_tbc` cuando una persona mueve el
+  inicio (también al aplazar) y bloquea `starts_at` frente al scraper.
+- **Web pública:** el texto dice el día y «hora por confirmar», y tanto
+  `<time datetime>` como el `startDate` del JSON-LD llevan solo la fecha
+  (`eventStartDate`, `src/seo/jsonLd.ts`); sin `endDate`.
+- **Avisos:** el push del día del concierto sale igual, en su ventana, pero sin
+  hora: «Hoy: Morat en La Riviera» · «La hora aún no está confirmada: mírala
+  antes de salir.» Los avisos del móvil atados al inicio (tu entrada, el código
+  del merch) salen a las 12:00 de ese día en vez de media hora antes de unas
+  20:00 inventadas, y la entrada y el código flotan desde el mediodía.
+
 Casos:
 
 - **Movistar Arena** lista un concierto a las 00:00 hasta que anuncia la hora

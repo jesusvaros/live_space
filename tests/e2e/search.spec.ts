@@ -77,6 +77,18 @@ test('one search finds artists, venues, concerts and people, and opens what you 
   await expect(recents).toHaveCount(0);
 });
 
+test('a concert without an announced time says so instead of an hour', async ({ page }) => {
+  await signInWithFakeBackend(page);
+  // time_tbc: starts_at is only an anchor at 20:00 in Madrid.
+  const tbc = row('event', EVENT, 'Las Rodes en Sala Rosa', { subtitle: 'Sala Rosa', city: 'Madrid', starts_at: '2027-01-15T19:00:00Z', time_tbc: true, score: 80 });
+  await fakeSearch(page, () => ({ rows: [tbc] }));
+  await page.goto('/tabs/discover');
+  await page.getByRole('searchbox').fill('rodes');
+  const concerts = page.getByRole('region', { name: 'Conciertos' });
+  await expect(concerts).toContainText('Hora por confirmar · Sala Rosa · Madrid');
+  await expect(concerts).not.toContainText('20:00');
+});
+
 test('an older answer that arrives last does not replace the newest results', async ({ page }) => {
   await signInWithFakeBackend(page);
   const searches = await fakeSearch(page, ({ query }) =>

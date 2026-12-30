@@ -4,6 +4,7 @@ import type { MapVenueGroup } from '../../hooks/useMapFilters';
 import type { MapEvent } from '../../data/eventQueries';
 import GeneratedPoster from '../ui/GeneratedPoster';
 import CoverImage from '../ui/CoverImage';
+import { TIME_TBC_LABEL } from '../../features/events/upcomingListing';
 
 type MapSelectionSheetProps = {
   group: MapVenueGroup | null;
@@ -14,11 +15,12 @@ const weekday = new Intl.DateTimeFormat('es-ES', { weekday: 'short' });
 const dayMonth = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
 const time = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' });
 
-const formatDate = (iso: string) => {
+const formatDate = (iso: string, timeTbc = false) => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
   const clean = (value: string) => value.replace('.', '');
-  return `${clean(weekday.format(date))} ${clean(dayMonth.format(date))} · ${time.format(date)}`.toUpperCase();
+  // No time announced yet: say so instead of the 20:00 it is anchored at.
+  return `${clean(weekday.format(date))} ${clean(dayMonth.format(date))} · ${timeTbc ? TIME_TBC_LABEL : time.format(date)}`.toUpperCase();
 };
 
 const Poster: React.FC<{ event: MapEvent }> = ({ event }) => (
@@ -95,7 +97,7 @@ const MapSelectionSheet: React.FC<MapSelectionSheetProps> = ({ group, onClose })
               <Poster event={event} />
               <span className="min-w-0 flex-1">
                 <span className="block font-mono text-[12px] font-semibold tracking-wide text-app-accent">
-                  {formatDate(event.starts_at)}
+                  {formatDate(event.starts_at, event.time_tbc === true)}
                 </span>
                 <span className="mt-1 block truncate text-[16px] font-bold leading-snug">
                   {event.artist?.name || event.name}

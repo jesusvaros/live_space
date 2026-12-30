@@ -20,6 +20,8 @@ export type SeoEvent = {
   name: string;
   description: string | null;
   starts_at: string;
+  /** The day is known, the time is not: starts_at is anchored at 20:00 and must not be published as a time. */
+  time_tbc?: boolean | null;
   ends_at: string | null;
   ticket_url: string | null;
   price_tiers: Array<{ label?: string; price: number }>;
@@ -54,6 +56,26 @@ export const madridIso = (value: string): string => {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${offset}`;
 };
 
+/** "2026-11-14": the day in Madrid. */
+export const madridDate = (value: string): string => madridIso(value).slice(0, 10);
+
+/**
+ * What goes in startDate and in <time datetime>: the full instant, or only the
+ * day while the time has not been announced (schema.org accepts a Date there;
+ * a made-up 20:00 would show up in Google as the concert's time).
+ */
+export const eventStartDate = (event: Pick<SeoEvent, 'starts_at' | 'time_tbc'>): string =>
+  event.time_tbc ? madridDate(event.starts_at) : madridIso(event.starts_at);
+
+/** "sábado, 14 de noviembre de 2026, 21:00", or the day and «hora por confirmar». */
+export const eventWhenText = (event: Pick<SeoEvent, 'starts_at' | 'time_tbc'>): string => {
+  const day = { timeZone: TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const;
+  const date = new Date(event.starts_at);
+  return event.time_tbc
+    ? `${new Intl.DateTimeFormat('es-ES', day).format(date)} (hora por confirmar)`
+    : new Intl.DateTimeFormat('es-ES', { ...day, hour: '2-digit', minute: '2-digit' }).format(date);
+};
+
 export const placeJsonLd = (venue: SeoVenue, url?: string) => ({
   '@type': 'MusicVenue',
   name: venue.name,
@@ -81,8 +103,9 @@ export const eventJsonLd = (
     '@type': 'MusicEvent',
     name: event.name,
     url: urls.event,
-    startDate: madridIso(event.starts_at),
-    ...(event.ends_at ? { endDate: madridIso(event.ends_at) } : {}),
+    startDate: eventStartDate(event),
+    // An end only makes sense next to a real start time.
+    ...(event.ends_at && !event.time_tbc ? { endDate: madridIso(event.ends_at) } : {}),
     eventStatus:
       event.status === 'cancelled' ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',

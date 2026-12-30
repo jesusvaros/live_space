@@ -18,6 +18,7 @@ import { ManagedEntity } from '../lib/types';
 import { claimsService } from '../services/claims.service';
 import { eventManagementService, ManagedEvent, scheduleState } from '../services/eventManagement.service';
 import { canGoBack } from '../app/useGoBack';
+import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 
 type Panel = 'edit' | 'setlist' | 'stats';
 // An event counts as upcoming until six hours after it starts.
@@ -26,13 +27,14 @@ const ONGOING_MS = 6 * 60 * 60 * 1000;
 const entityName = (entity: ManagedEntity) => entity.artist?.name || entity.venue?.name || 'Perfil';
 const entityId = (entity: ManagedEntity) => (entity.type === 'artist' ? entity.artist?.id : entity.venue?.id) || null;
 
-const formatEventDate = (iso: string) => {
+const formatEventDate = (iso: string, timeTbc = false) => {
   const date = new Date(iso);
   const day = date
     .toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })
     .replace(/\./g, '')
     .replace(',', '');
-  const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  // No time announced yet: the 20:00 it is anchored at is not the concert's time.
+  const time = timeTbc ? TIME_TBC_LABEL : date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
   return `${day} · ${time}`.toUpperCase();
 };
 
@@ -314,7 +316,7 @@ const Management: React.FC = () => {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-mono text-[11px] font-semibold text-app-accent">{formatEventDate(event.starts_at)}</p>
+                    <p className="font-mono text-[11px] font-semibold text-app-accent">{formatEventDate(event.starts_at, event.time_tbc)}</p>
                     <p className="mt-0.5 truncate font-display text-base font-bold text-app-ink">{event.name}</p>
                     {locked ? (
                       <p className="mt-0.5 text-xs text-emerald-400">Editado por ti · el scraper no lo pisa</p>
