@@ -129,10 +129,6 @@ export const reelSongStarts = (items: readonly ReelItem[]): Set<number> => {
   return starts;
 };
 
-/** The first moment of a song (a tap in the setlist), else -1. */
-export const reelIndexOfSong = (items: readonly ReelItem[], songId: string) =>
-  items.findIndex(item => item.song?.songId === songId);
-
 /**
  * Fill the frame (cropping a little) or show the whole picture over its
  * blurred copy: filling wins while it hides less than `maxCrop` of it.

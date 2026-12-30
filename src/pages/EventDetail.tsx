@@ -318,7 +318,6 @@ const EventDetail: React.FC = () => {
     setlist,
     startsAt: event?.starts_at ?? null,
     endsAt: event?.ends_at ?? null,
-    currentUserId: user?.id ?? null,
   });
 
   const reel = useMemo(() => (timeline ? buildReel(timeline, setlist) : []), [timeline, setlist]);

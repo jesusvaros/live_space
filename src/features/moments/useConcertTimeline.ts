@@ -8,9 +8,8 @@ import { buildConcertTimeline, type TimelineMoment } from './concertTimeline';
 
 // The concert's moments for the multi-track player: the published posts of
 // the event (v_event_posts_with_setlist) plus, per post, the media duration
-// and size (media_assets), the like count and whether the viewer's own ♥ is in
-// it (post_likes, same request) and the view count (post_views, through
-// get_event_post_view_counts).
+// and size (media_assets) and the like count with whether the viewer's own ♥
+// is in it (post_likes, same request).
 
 export const MOMENT_COLUMNS = [
   'id', 'user_id', 'event_id', 'media_type', 'media_url', 'thumbnail_url', 'caption', 'captured_at', 'created_at',
@@ -27,7 +26,6 @@ type PostMeta = {
   height: number | null;
   likes: number;
   likedByMe: boolean;
-  views: number | null;
 };
 
 const toNumber = (value: unknown) => {
@@ -52,28 +50,8 @@ export const toTimelineMoment = (post: PostWithSetlist, meta?: PostMeta): Timeli
   height: meta?.height ?? null,
   likes: meta?.likes,
   likedByMe: meta?.likedByMe ?? false,
-  views: meta?.views ?? null,
   post,
 });
-
-/**
- * Views per post of the concert, or null when the backend does not have
- * view counts yet (migration 20261110000100 not applied: the function is
- * missing) or the call fails. Then overlaps are decided by likes.
- */
-export const fetchViewCounts = async (eventId: string): Promise<Map<string, number> | null> => {
-  try {
-    const { data, error } = await supabase.rpc('get_event_post_view_counts', { p_event_id: eventId });
-    if (error || !Array.isArray(data)) return null;
-    const counts = new Map<string, number>();
-    for (const row of data as { post_id: string; views: number | string }[]) {
-      counts.set(row.post_id, toNumber(row.views) ?? 0);
-    }
-    return counts;
-  } catch {
-    return null;
-  }
-};
 
 const META_COLUMNS = 'id, media:media_assets(duration_seconds,width,height), post_likes(count)';
 
@@ -96,10 +74,7 @@ const fetchMeta = async (eventId: string): Promise<Map<string, PostMeta>> => {
     .eq('event_id', eventId)
     .eq('status', 'published')
     .limit(MAX_MOMENTS);
-  const [{ data, error }, views] = await Promise.all([
-    me ? posts.eq('mine.profile_id', me) : posts,
-    fetchViewCounts(eventId),
-  ]);
+  const { data, error } = await (me ? posts.eq('mine.profile_id', me) : posts);
   const meta = new Map<string, PostMeta>();
   // Durations and likes only refine the timeline: without them it still plays.
   if (error || !data) return meta;
@@ -112,8 +87,6 @@ const fetchMeta = async (eventId: string): Promise<Map<string, PostMeta>> => {
       height: toNumber(media?.height),
       likes: toNumber(likes) ?? 0,
       likedByMe: Array.isArray(row.mine) && row.mine.length > 0,
-      // Known counts: posts without a row have 0 views.
-      views: views ? views.get(row.id) ?? 0 : null,
     });
   }
   return meta;
@@ -198,9 +171,8 @@ export const useConcertTimeline = (options: {
   setlist: EventSetlistEntry[];
   startsAt: string | null;
   endsAt: string | null;
-  currentUserId: string | null;
 }) => {
-  const { moments, setlist, startsAt, endsAt, currentUserId } = options;
+  const { moments, setlist, startsAt, endsAt } = options;
   const [measured, setMeasured] = useState<Record<string, number>>({});
 
   const reportDuration = useCallback((momentId: string, seconds: number) => {
@@ -215,8 +187,8 @@ export const useConcertTimeline = (options: {
     if (!startsAt) return null;
     const withDurations = moments.map(moment =>
       moment.durationSec || measured[moment.id] === undefined ? moment : { ...moment, durationSec: measured[moment.id] });
-    return buildConcertTimeline({ moments: withDurations, setlist, startsAt, endsAt, currentUserId });
-  }, [moments, measured, setlist, startsAt, endsAt, currentUserId]);
+    return buildConcertTimeline({ moments: withDurations, setlist, startsAt, endsAt });
+  }, [moments, measured, setlist, startsAt, endsAt]);
 
   return { timeline, reportDuration };
 };

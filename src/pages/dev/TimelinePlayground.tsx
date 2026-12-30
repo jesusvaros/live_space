@@ -62,7 +62,6 @@ const m = (
     width: 720,
     height: 1280,
     likes: seq % 5,
-    views: (seq * 7) % 23,
     ...rest,
   };
 };
@@ -90,7 +89,7 @@ const moments: TimelineMoment[] = [
 
 const TimelinePlayground: React.FC = () => {
   const timeline = useMemo(
-    () => buildConcertTimeline({ moments, setlist, startsAt: STARTS, endsAt: ENDS, currentUserId: 'tu' }),
+    () => buildConcertTimeline({ moments, setlist, startsAt: STARTS, endsAt: ENDS }),
     [],
   );
   const reel = useMemo(() => buildReel(timeline, setlist), [timeline]);
