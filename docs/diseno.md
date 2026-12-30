@@ -41,6 +41,40 @@ resto son secundarias o van a «Más opciones».
   icono (micro, chincheta, bandera); el texto queda para lo que cambia
   («Lo sigues», la ciudad).
 
+## Subir momentos: una pantalla y un slider
+
+Subir es **una sola pantalla** (`src/pages/Upload.tsx`, `/tabs/upload`) y su
+título es la pregunta: «¿En qué concierto estás?» («estabas» si las fotos son
+de otro día).
+
+- **Sin pantalla vacía.** «Subir» en Momentos, en el perfil y en la lista de
+  subidas abre la galería ahí mismo (`UploadLauncher`, montado una vez en
+  `App.tsx`; `useStartUpload`). Si se cancela, sigues donde estabas; si eliges
+  algo, se abre la pantalla ya con tus fotos. En la app, al llegar desde un
+  concierto (`?event=`) la galería se abre sola; en el navegador hace falta el
+  toque en «Elegir fotos y vídeos».
+- **El slider** (`src/features/upload/ConcertSlider.tsx`). Una tarjeta en el
+  centro con cartel, quién toca, sala y hora; las vecinas asoman. Un gesto
+  mueve un concierto (`scroll-snap`, sin saltos: la fila y la línea de ayuda
+  tienen altura fija). Deslizar hasta una tarjeta, o tocarla, la elige. Qué
+  está elegido lo dice la forma: casilla vacía o marcada, más el borde naranja.
+  Cada tarjeta dice por qué sale con un icono y dos palabras («Por la hora y
+  el lugar», «En tus planes», «Ahora en tu ciudad»), todas en la misma tinta.
+- **Qué conciertos y en qué orden** (`concertSlides.ts`): los que encajan con
+  las fotos (hora y lugar, ver [media](./media.md#detección-del-concierto-al-subir)),
+  tus «Voy»/«Fui» de esa noche, y los de tu ciudad a ±12 h. Solo los dos
+  primeros se dan por buenos sin tocar; un concierto que solo está en tu ciudad
+  espera un toque y, hasta entonces, no hay «Publicar» que valga: la línea de
+  abajo dice «Elige el concierto para publicar».
+- **Si no está.** El buscador bajo la fila la convierte en los resultados (sin
+  abrir otra hoja); el QR de la sala está al lado; la última tarjeta es siempre
+  «No encuentro mi concierto», que pide el link de las entradas
+  (`SuggestConcertSheet`).
+- **Desde un concierto** (`?event=`, QR) no hay slider: una franja con ese
+  concierto y «Cambiar», que lo abre con ese concierto primero.
+- Junto a «Publicar» se repite el concierto elegido: el slider puede haber
+  quedado fuera de la vista.
+
 ## Visor de momentos
 
 Un momento se abre siempre en el mismo visor (`src/features/moments/viewer/`),

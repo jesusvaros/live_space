@@ -32,6 +32,7 @@ import { UPCOMING_GRACE_MS, type ProfileMoment } from '../features/profile/profi
 import { useOwnPostPublished } from '../features/moments/livePosts';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
+import { useStartUpload } from '../features/upload/UploadLauncher';
 
 // How far back a managed artist's or venue's concert list goes.
 const MANAGED_HISTORY_DAYS = 180;
@@ -81,6 +82,7 @@ const Profile: React.FC = () => {
   const isManagementMode = Boolean(activeEntity);
 
   const navigate = useNavigate();
+  const startUpload = useStartUpload();
   const location = useLocation();
 
   // What was saved last time (this session or a previous one) paints on the
@@ -366,7 +368,7 @@ const Profile: React.FC = () => {
           'Aún no hay momentos',
           'Sube lo que grabes en tu próximo concierto y aparecerá aquí.',
           // Your own empty wall: the one place the invitation to upload leads.
-          isManagementMode ? undefined : { label: 'Subir momentos', onSelect: () => navigate('/tabs/upload') },
+          isManagementMode ? undefined : { label: 'Subir momentos', onSelect: startUpload },
         )
       : <MomentsByConcert moments={moments.posts} cards={momentCards} />;
   };

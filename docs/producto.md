@@ -17,6 +17,12 @@ la membresía activa.
 | Profesional | crear evento, administrar artista/sala | edición completa en móvil y escritorio |
 | Confianza | reportes, bloqueos y administración | cola, evidencia mínima, acciones auditadas |
 
+**Subir un momento** no tiene pantalla de paso: «Subir» abre la galería y, con
+las fotos elegidas, una única pantalla pregunta «¿En qué concierto estás?» con
+un slider de conciertos (el que encaja con las fotos, tus planes de esa noche,
+los de tu ciudad) y «Publicar». Desde la página de un concierto ese concierto
+ya viene puesto. Ver [Subir momentos](./diseno.md#subir-momentos-una-pantalla-y-un-slider).
+
 ## Orden de las listas
 
 Todo lo que está por venir va por fecha, lo más cercano primero, y con el mismo

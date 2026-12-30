@@ -21,11 +21,11 @@ type Route = [string, string, ((page: Page) => Promise<unknown>)?];
 const ROUTES: Route[] = [
   ['Inicio', '/tabs/events'],
   ['Explorar (artistas)', '/tabs/discover'],
-  ['Subir: elegir concierto', '/tabs/upload', page => page.getByRole('button', { name: 'Elegir', exact: true }).click()],
+  ['Subir: buscar concierto', '/tabs/upload', page => page.getByRole('searchbox', { name: 'Buscar otro concierto' }).fill('sala')],
   [
     'Subir: detectar por la foto',
     '/tabs/upload',
-    page => page.locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: PNG }),
+    page => page.getByTestId('upload-input').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: PNG }),
   ],
   ['Mapa', '/tabs/map'],
   ['Momentos', '/tabs/feed'],

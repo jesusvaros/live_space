@@ -5,6 +5,7 @@ import { Modal } from './ui/AppPrimitives';
 import { IconCamera, IconPlay, IconPlus } from './icons';
 import { jobFraction, useUploadQueue } from '../media/useUploadQueue';
 import { isRetryableFailure, type UploadJob } from '../media/uploadQueue';
+import { useStartUpload } from '../features/upload/UploadLauncher';
 
 // «Subiendo»: what is in the upload queue, one big card each (like the
 // selection in «Subir»), with its own progress and, when it failed,
@@ -122,6 +123,7 @@ type UploadsSheetProps = {
 
 const UploadsSheet: React.FC<UploadsSheetProps> = ({ isOpen, onClose, eventId }) => {
   const navigate = useNavigate();
+  const startUpload = useStartUpload();
   const { jobs, retry, remove } = useUploadQueue();
   const shown = useMemo(() => (eventId ? jobs.filter(job => job.eventId === eventId) : jobs), [jobs, eventId]);
   const done = shown.filter(job => job.status === 'done').length;
@@ -129,7 +131,9 @@ const UploadsSheet: React.FC<UploadsSheetProps> = ({ isOpen, onClose, eventId })
 
   const uploadMore = () => {
     onClose();
-    navigate(eventId ? `/tabs/upload?event=${encodeURIComponent(eventId)}` : '/tabs/upload');
+    // For one concert: its upload screen. Otherwise the gallery first.
+    if (eventId) navigate(`/tabs/upload?event=${encodeURIComponent(eventId)}`);
+    else startUpload();
   };
   const cancelAll = () => {
     for (const job of pending) void remove(job.id);
