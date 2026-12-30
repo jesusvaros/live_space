@@ -63,7 +63,7 @@ error, nunca el mensaje), `notificationType`.
 | `upload_done` | `kind`, `attempts`, `bytes`, `ms` (de «Publicar» al post), `provider` | uploadQueue |
 | `upload_retry` | `kind`, `reason` (código o `manual`), `status`, `attempts`, `provider` | uploadQueue |
 | `upload_failed` | `kind`, `reason`, `status`, `attempts`, `permanent`, `bytes`, `provider` | uploadQueue |
-| `attendance_mark` | `status` (`going`, `attended`, `none`), `source` (`event`, `suggestion`, `qr`) | EventDetail, attendance.ts |
+| `attendance_mark` | `status` (`going`, `attended`, `none`), `source` (`event`, `suggestion`, `qr`, `upload`, `activity`) | EventDetail, attendance.ts, Actividad |
 | `follow` / `unfollow` | `kind` (`artist`, `venue`, `festival`, `profile`, `event`), `count`, `source` | useFollowedSubjects, VenueDetail, FestivalDetail, ProfileDetail, EventDetail (guardar) |
 | `suggestion_sent` | `duplicate`, `with_note` | «¿Falta un concierto?» (suggestEventLink.ts) |
 | `ticket_tap` | `seller` (`dice`, `entradas_com`, `onebox`…, `other`, `venue_page`), `official` (enlace oficial de venta o página de la sala) | EventDetail, botón «Entradas» (`ticketLink.ts`) |
@@ -78,6 +78,7 @@ error, nunca el mensaje), `notificationType`.
 | `activity_bell_tapped` | `unread` | campana de la barra superior (`ActivityBell`) |
 | `activity_opened` | `items`, `unread` | «Actividad» (`/actividad`), una vez al cargar |
 | `activity_item_opened` | `kind` (`follow`, `like`, `going`, `moment`, `crowd`), `unread` | toque en una fila de «Actividad» |
+| `activity_join_tapped` | — | «Yo también» en una fila de «Actividad» (el «Voy» en sí sale como `attendance_mark` con `source: activity`) |
 | `shared_concerts_shown` | `past`, `upcoming` (recuentos) | perfil de otra persona, cuando hay conciertos en común (`SharedConcerts`) |
 | `shared_concerts_opened` | `kind` (`past` \| `upcoming`), `count` | toque en «Habéis coincidido…» / «Vais a coincidir…» |
 

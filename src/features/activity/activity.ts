@@ -167,6 +167,13 @@ export const activityLine = (item: ActivityItem, events: Map<string, ActivityEve
   }
 };
 
+/** A plan you can still join: someone you follow goes, you do not (yet), and it has not started. */
+export const canJoin = (item: Pick<ActivityItem, 'kind' | 'iGo' | 'eventId'>, events: Map<string, ActivityEvent>, now: Date = new Date()) => {
+  if (item.kind !== 'going' || item.iGo || !item.eventId) return false;
+  const startsAt = Date.parse(events.get(item.eventId)?.startsAt ?? '');
+  return Number.isFinite(startsAt) && startsAt > now.getTime();
+};
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

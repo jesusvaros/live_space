@@ -80,7 +80,7 @@ motivo para abrir la app entre concierto y concierto. Código en
 | --- | --- | --- |
 | Te siguen | «**Luis** ha empezado a seguirte» + «Seguir también» si aún no le sigues | su perfil |
 | ♥ en un momento tuyo (una fila por momento) | «**A Luis y 2 más** les ha gustado tu momento de Rels B» | el momento |
-| «Voy» de gente que sigues (una fila por concierto) | «**Ana y Luis** van a Morat»; «también van» si tú vas | el concierto |
+| «Voy» de gente que sigues (una fila por concierto) | «**Ana y Luis** van a Morat» + «Yo también» (marca tu «Voy» desde la fila; después dice «también van» y «Vas») | el concierto |
 | Momentos de alguien que sigues (por persona y concierto) | «**Ana** ha subido 3 momentos de Rels B» | el momento o el concierto |
 | Momentos del público en un concierto al que fuiste | «12 momentos nuevos de Rels B» | el concierto |
 

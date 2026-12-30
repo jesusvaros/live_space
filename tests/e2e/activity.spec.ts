@@ -79,8 +79,18 @@ test('the bell counts what is new and the page lists it, then marks it read', as
   // Having looked at it marks it read.
   await expect.poll(() => backend.calls.filter(call => call.path.startsWith('/rest/v1/rpc/mark_activity_seen')).length).toBe(1);
 
+  // «Yo también» on a plan: your own «Voy», and the row says so.
+  await fresh.getByRole('button', { name: 'Yo también' }).click();
+  await expect(fresh).toContainText('Ruido y Luis también van a Morat');
+  await expect(fresh.getByText('Vas', { exact: true })).toBeVisible();
+  await expect(fresh.getByRole('button', { name: 'Yo también' })).toHaveCount(0);
+  const mark = backend.calls.find(call => call.method === 'POST' && call.path.startsWith('/rest/v1/event_attendance'));
+  expect(mark?.body).toContain('"status":"going"');
+  expect(mark?.body).toContain(EVENT);
+  await shot(page, 'actividad-yo-tambien');
+
   // A row leads to its concert.
-  await fresh.getByRole('button', { name: /van a Morat/ }).click();
+  await fresh.getByRole('button', { name: /también van a Morat/ }).click();
   await expect(page).toHaveURL(new RegExp(`/event/${EVENT}$`));
 });
 
