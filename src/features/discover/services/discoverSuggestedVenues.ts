@@ -3,7 +3,6 @@ import { cached } from '../../../lib/requestCache';
 import { calculateDistanceKm, toNumber } from '../../events/utils';
 import { fetchUpcomingEvents, type UpcomingVenueEvent } from './discoverUpcomingEvents';
 import { DiscoverVenue, SuggestedSection } from '../types';
-import { withVenueRecentPosters } from './discoverRecentPosters';
 
 const SUGGESTED_LIMIT = 10;
 const NEARBY_RADIUS_KM = 50;
@@ -51,8 +50,7 @@ const fetchVenuesByIds = async (venuePlaceIds: string[]) => {
   );
   const byId = new Map<string, any>();
   for (const row of data as any[]) byId.set((row as any).venue_place_id, row);
-  const venues = venuePlaceIds.map(id => byId.get(id)).filter(Boolean).map(mapVenue) as DiscoverVenue[];
-  return withVenueRecentPosters(venues);
+  return venuePlaceIds.map(id => byId.get(id)).filter(Boolean).map(mapVenue) as DiscoverVenue[];
 };
 
 const topVenueIdsFromEvents = (events: UpcomingVenueEvent[]) => {
@@ -83,7 +81,7 @@ export const getSuggestedVenues = async (options?: { location?: { lat: number; l
       return (data || []).map(mapVenue) as DiscoverVenue[];
     },
     { ttlMs: 60_000 }
-  ).then(withVenueRecentPosters);
+  );
   const events = await fetchUpcomingEvents(startOfToday.toISOString(), endOfTwoWeeks.toISOString());
 
   const nearEvents: UpcomingVenueEvent[] = [];

@@ -47,3 +47,35 @@ test('a venue lists its past concerts, most recent first, a page at a time (6, t
   await rows.first().getByRole('button').click();
   await expect(page).toHaveURL(/\/event\/[0-9a-f-]{36}$/);
 });
+
+test("a past concert's card never shows a fan photo, only how many moments it has", async ({ page }) => {
+  // What the server answered before 20261230153700: the newest moment's
+  // thumbnail next to the count. The card must ignore it.
+  const FAN_PHOTO = 'https://res.cloudinary.com/demo/image/upload/w_640,h_720,c_limit/fans/momento.jpg';
+  const fanPhotoRequests: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/fans/momento.jpg')) fanPhotoRequests.push(request.url());
+  });
+  await page.route('**/rest/v1/rpc/get_event_moment_stats', async route => {
+    const ids: string[] = route.request().postDataJSON()?.p_event_ids ?? [];
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(ids.map(id => ({ event_id: id, moment_count: 3, latest_thumbnail_url: FAN_PHOTO }))),
+    });
+  });
+
+  await page.goto(`/tabs/venue/${LA_RIVIERA}`);
+  const section = page.getByTestId('past-concerts');
+  await section.scrollIntoViewIfNeeded();
+  const rows = section.getByRole('listitem');
+  await expect(rows).toHaveCount(6);
+  await expect(rows.first().getByText('3 momentos')).toBeVisible();
+
+  // One image at most per card (the concert's own cover), and never the fan's.
+  for (const row of await rows.all()) {
+    expect(await row.locator('img').count()).toBeLessThanOrEqual(1);
+  }
+  expect(await section.locator('img[src*="/fans/"]').count()).toBe(0);
+  expect(fanPhotoRequests).toEqual([]);
+});

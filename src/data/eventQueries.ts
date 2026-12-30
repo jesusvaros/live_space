@@ -222,7 +222,8 @@ export const fetchPastEventCards = async (options: {
 };
 
 /**
- * Moments per concert (count and the newest one's thumbnail), for a page of
+ * Moments per concert (the count only: a fan's photo never illustrates a
+ * concert card), for a page of
  * ids. One small RPC; until that function is deployed (or if it fails) the
  * map stays empty and the cards just show no count.
  */
@@ -240,7 +241,7 @@ export const fetchEventMomentStats = async (eventIds: string[]): Promise<Map<str
   for (const row of (data || []) as any[]) {
     const count = Number(row.moment_count ?? 0);
     if (!row.event_id || !(count > 0)) continue;
-    stats.set(String(row.event_id), { count, latestThumbnailUrl: row.latest_thumbnail_url ?? null });
+    stats.set(String(row.event_id), { count });
   }
   return stats;
 };
@@ -412,7 +413,7 @@ export type MapEvent = {
   starts_at: string;
   city: string;
   cover_image_url: string | null;
-  /** Fan photo, then the R2 poster thumbnail and card size (never the original). */
+  /** The concert's own poster: R2 thumbnail, card size, then the https original. Never a fan photo. */
   cover_sources: string[];
   venue: { id: string; name: string; latitude: number; longitude: number } | null;
   artist: { id: string; name: string; avatar_url: string | null } | null;
@@ -490,7 +491,7 @@ const fetchMapVenues = async () => {
 };
 
 // Artists' own published photos (their profile's media), newest first: the
-// sheet's thumbnail when a concert has no fan photo yet.
+// sheet's thumbnail when a concert has no poster.
 const fetchArtistImages = async () => {
   const rows = await fetchAllPages((from, to) =>
     supabase

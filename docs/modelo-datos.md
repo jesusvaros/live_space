@@ -58,8 +58,8 @@ normalizado y publica la actuación al momento, y lo corrige con
 `festival_cancel_performance`, que cancela sin borrar para no perder los
 momentos ya subidos. `can_manage_event` e `is_event_entity_member` reconocen a
 los gestores del festival en sus actuaciones. `v_subject_festivals` da la
-portada: la imagen propia o, si no hay, la última foto del público con la
-reutilización permitida y su crédito.
+portada: solo la imagen propia del festival (nunca una foto del público;
+`cover_credit` sigue en la vista, siempre nulo).
 
 La migración va en dos pasos. `20261028060100` añade `festival` a los enums y
 debe ejecutarse sola. `20261028060200` crea el resto.

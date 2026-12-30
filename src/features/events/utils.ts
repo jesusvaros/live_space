@@ -45,13 +45,18 @@ export const getPrimaryArtistName = (event: EventListItem) => {
 const headlinerPhoto = (event: EventListItem) =>
   (event.event_artists || []).find(entry => entry.artist?.avatar_url)?.artist?.avatar_url || null;
 
+/** The venue's own image (its site's logo or cover), never a fan photo. */
+const venuePhoto = (event: EventListItem) => event.venue_place?.cover_image_url || null;
+
 export const getEventCoverImage = (event: EventListItem) =>
   (event as any).cover_image_url || headlinerPhoto(event) || null;
 
 /**
- * Every URL a cover may try, best first: fan photo, R2 poster (thumbnail for
- * lists, card size for big images), original poster, headliner photo. Pass it
- * to <CoverImage>; the generated poster is its fallback.
+ * Every URL a cover may try, best first: the concert's own poster (R2
+ * thumbnail for lists, card size for big images, then the original), then the
+ * headliner's own photo, then the venue's own image. Pass it to <CoverImage>;
+ * the generated poster is its fallback. A fan's photo or video still is never
+ * in this list: moments are shown only as moments.
  */
 export const getEventCoverSources = (event: EventListItem, size: CoverSize = 'thumb') =>
-  eventCoverSources(event, size, [headlinerPhoto(event)]);
+  eventCoverSources(event, size, [headlinerPhoto(event), venuePhoto(event)]);

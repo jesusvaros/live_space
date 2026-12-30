@@ -29,16 +29,23 @@ describe('mergePastPage', () => {
       emptyPastConcerts<{ id: string }>(),
       concerts('a', 'b'),
       new Map([
-        ['a', { count: 3, latestThumbnailUrl: 'https://x/a.jpg' }],
-        ['b', { count: 0, latestThumbnailUrl: null }],
+        ['a', { count: 3 }],
+        ['b', { count: 0 }],
       ]),
       2,
     );
-    const second = mergePastPage(first, concerts('c'), { c: { count: 1, latestThumbnailUrl: null } }, 2);
+    const second = mergePastPage(first, concerts('c'), { c: { count: 1 } }, 2);
     expect(second.stats).toEqual({
-      a: { count: 3, latestThumbnailUrl: 'https://x/a.jpg' },
-      c: { count: 1, latestThumbnailUrl: null },
+      a: { count: 3 },
+      c: { count: 1 },
     });
+  });
+
+  it("keeps the count only: a moment's thumbnail from an older server answer is dropped", () => {
+    const stats = { a: { count: 2, latestThumbnailUrl: 'https://res.cloudinary.com/demo/fans/a.jpg' } };
+    const state = mergePastPage(emptyPastConcerts<{ id: string }>(), concerts('a'), stats, 2);
+    expect(state.stats).toEqual({ a: { count: 2 } });
+    expect(JSON.stringify(state)).not.toContain('cloudinary');
   });
 });
 

@@ -12,7 +12,8 @@ export const FIRST_PAST_PAGE = 6;
 /** How many to ask for next, given how many are listed. */
 export const nextPastPageSize = (listed: number) => (listed === 0 ? FIRST_PAST_PAGE : PAST_PAGE);
 
-export type MomentStats = { count: number; latestThumbnailUrl: string | null };
+/** How many moments a concert has. Only the number: a card never shows a fan's photo. */
+export type MomentStats = { count: number };
 
 export type PastConcertsState<T> = {
   items: T[];
@@ -45,7 +46,9 @@ export const mergePastPage = <T extends { id: string }>(
   });
   const entries = pageStats instanceof Map ? [...pageStats.entries()] : Object.entries(pageStats);
   const stats = { ...state.stats };
-  for (const [id, value] of entries) if (value.count > 0) stats[id] = value;
+  // Only the count is kept: snapshots saved by older builds also carried the
+  // newest moment's thumbnail, which no card may show.
+  for (const [id, value] of entries) if (value.count > 0) stats[id] = { count: value.count };
   return { items: [...state.items, ...fresh], stats, hasMore: page.length >= pageSize, loaded: true };
 };
 
