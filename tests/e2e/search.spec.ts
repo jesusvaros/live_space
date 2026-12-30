@@ -109,6 +109,115 @@ test('an older answer that arrives last does not replace the newest results', as
   await expect(page.getByText('Rodrigo Cuevas')).toHaveCount(0);
 });
 
+// Nothing found: the screen becomes the way to tell us what is missing.
+
+const sent = (backend: { calls: { method: string; path: string; body: string | null }[] }, table: string) =>
+  backend.calls.filter(call => call.method === 'POST' && call.path.startsWith(`/rest/v1/${table}`)).map(call => JSON.parse(call.body || 'null'));
+
+test('nothing found in «Todo»: the three ways to add it, the likeliest first, and a venue goes in by name', async ({ page }) => {
+  const backend = await signInWithFakeBackend(page);
+  await fakeSearch(page, () => ({ rows: [] }));
+
+  await page.goto('/tabs/discover');
+  await page.getByRole('searchbox').fill('Sala Polar');
+  await expect(page.getByRole('heading', { name: 'No tenemos «Sala Polar»' })).toBeVisible();
+
+  const add = page.getByRole('region', { name: 'Añadir lo que falta' });
+  await expect(add.getByRole('button')).toHaveText([/Sugerir la sala «Sala Polar»/, /Añadir este concierto/, /Sugerir el artista «Sala Polar»/]);
+  // Big enough to tap, and inside the screen.
+  for (const button of await add.getByRole('button').all()) {
+    const box = await button.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(56);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  }
+
+  await add.getByRole('button', { name: /Sugerir la sala/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Sugerir una sala' });
+  await expect(sheet.getByLabel('Nombre de la sala')).toHaveValue('Sala Polar');
+  await sheet.getByLabel(/Ciudad/).fill('Burgos');
+  await sheet.getByRole('button', { name: 'Enviar sugerencia' }).click();
+  await expect(sheet.getByRole('heading', { name: 'Gracias, lo revisamos' })).toBeVisible();
+  expect(sent(backend, 'name_suggestions')).toEqual([{ kind: 'venue', name: 'Sala Polar', city: 'Burgos' }]);
+
+  await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: 'Borrar búsqueda' }).click();
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+});
+
+test('nothing found in «Conciertos»: the ticket link, with what was searched as its note', async ({ page }) => {
+  const backend = await signInWithFakeBackend(page);
+  await fakeSearch(page, () => ({ rows: [] }));
+
+  await page.goto('/tabs/discover');
+  await page.getByRole('tab', { name: 'Conciertos' }).click();
+  await page.getByRole('searchbox').fill('biznaga burgos');
+  await expect(page.getByRole('heading', { name: 'Ningún concierto para «biznaga burgos»' })).toBeVisible();
+
+  const add = page.getByRole('region', { name: 'Añadir lo que falta' });
+  await expect(add.getByRole('button')).toHaveCount(1);
+  await add.getByRole('button', { name: /Añadir este concierto/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Pásanos el link del concierto' });
+  await expect(sheet).toContainText('Buscabas «biznaga burgos»');
+  await sheet.getByPlaceholder('https://').fill('https://dice.fm/event/biznaga');
+  await sheet.getByRole('button', { name: 'Enviar' }).click();
+  await expect(sheet.getByRole('heading', { name: '¡Recibido!' })).toBeVisible();
+  expect(sent(backend, 'event_link_suggestions')).toEqual([{ url: 'https://dice.fm/event/biznaga', note: 'Buscaba: biznaga burgos' }]);
+});
+
+test('nothing found in a tab: what the other tabs have («Quizá quisiste decir») and its own way to add', async ({ page }) => {
+  await signInWithFakeBackend(page);
+  const searches = await fakeSearch(page, ({ kinds }) => ({ rows: kinds ? [] : [row('venue', VENUE, 'Sala Rosa', { city: 'Madrid', score: 30 })] }));
+
+  await page.goto('/tabs/discover');
+  await page.getByRole('tab', { name: 'Artistas' }).click();
+  await page.getByRole('searchbox').fill('sala roza');
+  await expect(page.getByRole('heading', { name: 'Ningún artista para «sala roza»' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Añadir lo que falta' }).getByRole('button')).toHaveText([/Sugerir el artista «sala roza»/]);
+  // One request for the tab, one for the rest: no more.
+  await expect(page.getByRole('region', { name: 'Quizá quisiste decir' })).toContainText('Sala Rosa');
+  expect(searches).toEqual([
+    { query: 'sala roza', kinds: ['artist'] },
+    { query: 'sala roza', kinds: null },
+  ]);
+
+  await page.getByRole('region', { name: 'Quizá quisiste decir' }).getByRole('button', { name: /Sala Rosa/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/tabs/venue/${VENUE}$`));
+});
+
+test('results that are not it: a small way to add at the end', async ({ page }) => {
+  await signInWithFakeBackend(page);
+  await fakeSearch(page, () => ({ rows: ROSA }));
+
+  await page.goto('/tabs/discover');
+  await page.getByRole('searchbox').fill('rosa');
+  const more = page.getByRole('region', { name: '¿No está lo que buscas?' });
+  await expect(more.getByRole('button')).toHaveText(['Artista', 'Concierto', 'Sala']);
+  await more.getByRole('button', { name: 'Añadir artista' }).click();
+  await expect(page.getByRole('dialog', { name: 'Sugerir un artista' }).getByLabel('Nombre del artista o la banda')).toHaveValue('rosa');
+});
+
+test('without an account: the suggestion waits for the account, nothing is sent', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('live_space.onboarding_seen', '1'));
+  const posts: string[] = [];
+  await page.route(`${supabaseUrl}/**`, route => {
+    if (route.request().method() === 'POST' && route.request().url().includes('/rest/v1/name_suggestions')) posts.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: route.request().url().includes('/auth/v1/') ? '{}' : '[]' });
+  });
+  await fakeSearch(page, () => ({ rows: [] }));
+
+  await page.goto('/tabs/discover');
+  await page.getByRole('searchbox').fill('los punsetes');
+  await page.getByRole('button', { name: /Sugerir el artista «los punsetes»/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Sugerir un artista' });
+  await sheet.getByRole('button', { name: 'Enviar sugerencia' }).click();
+  await expect(sheet.getByRole('heading', { name: 'Último paso' })).toBeVisible();
+  await expect(sheet).toContainText('enviarnos «los punsetes»');
+  expect(posts).toEqual([]);
+  // What they typed survives going to sign in with Google/Apple and back.
+  expect(await page.evaluate(() => window.localStorage.getItem('live_space.suggest_name_draft'))).toContain('los punsetes');
+});
+
 test('nothing found in a tab offers to search everywhere', async ({ page }) => {
   await signInWithFakeBackend(page);
   await fakeSearch(page, ({ kinds }) => ({ rows: kinds ? [] : [row('artist', ARTIST, 'Rosalía')] }));
@@ -117,7 +226,10 @@ test('nothing found in a tab offers to search everywhere', async ({ page }) => {
   await page.getByRole('tab', { name: 'Personas' }).click();
   await expect(page.getByText('Busca a alguien')).toBeVisible();
   await page.getByRole('searchbox').fill('rosalia');
-  await expect(page.getByText('Sin personas para "rosalia"')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nadie para «rosalia»' })).toBeVisible();
+  // People are not added by others.
+  await expect(page.getByRole('region', { name: 'Añadir lo que falta' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Buscar en todo' }).click();
-  await expect(page.getByRole('button', { name: 'Rosalía' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Todo' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Artistas' }).getByRole('button', { name: 'Rosalía' })).toBeVisible();
 });

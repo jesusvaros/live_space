@@ -381,8 +381,27 @@ publica a partir de una puntuación opaca.
 
 ## Sugerencias de usuarios
 
-«¿No encuentras un concierto? Pásanos el link de las entradas» (Explorar, bajo
-una búsqueda sin resultados y al final de los resultados) guarda el link en
+Una búsqueda sin resultados en Explorar es donde la gente nos dice qué falta
+(`SearchEmptyState`): según la pestaña y lo escrito ofrece «Añadir este
+concierto» (el link de las entradas), «Sugerir la sala «x»» y «Sugerir el
+artista «x»»; en «Todo» las tres, la más probable primero
+(`addOptions.ts`), y al final de una lista con resultados una versión pequeña
+(«¿No está lo que buscas?»). Antes de ofrecer añadir enseña lo que las otras
+pestañas tienen para ese texto («Quizá quisiste decir»).
+
+**Por nombre** (migración `20261231170500`): sala y artista se piden solo con el
+nombre (ciudad opcional) y van a `public.name_suggestions`: una fila por
+persona, tipo y nombre (`name_key = search_normalize(name)`), 10 al día por
+persona, texto limpiado por el trigger, lectura solo de lo propio. No entran en
+el scraping: esperan en Admin → «Sugeridos» → «Pedidos por nombre», una fila por
+nombre con cuánta gente lo pidió (nunca quién), con «Crear sala» / «Crear
+artista», «Ya existe» y «Descartar» (`admin_name_suggestions`,
+`admin_resolve_name_suggestion`). Prueba local:
+`supabase/tests/name_suggestions.sql`.
+
+**Con link**: «Añadir este concierto» y «¿No encuentras un concierto? Pásanos el
+link de las entradas» (Explorar sin búsqueda, Subir) abren la misma hoja; desde
+una búsqueda, lo buscado viaja como nota («Buscaba: …»). Guarda el link en
 `public.event_link_suggestions` (migración `20261112000100`). El scraping diario
 lo importa sin IA y sin navegador; la persona recibe un push cuando se publica
 (docs/notificaciones.md, `suggestion_imported`).

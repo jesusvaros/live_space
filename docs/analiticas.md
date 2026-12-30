@@ -60,7 +60,8 @@ Vocabulario: `app_open`, `screen{path}`, `onboarding_step`, `onboarding_done`,
 `notification_tapped{type}`, `error{message≤200, where}`, `share_link`; y en
 Live Space `upload_start`/`upload_done`/`upload_failed`/`upload_retry {kind,
 reason, attempts, permanent, bytes, ms}`, `attendance_mark{status}`, `follow`,
-`suggestion_sent`, `merch_order_start`, `qr_scan`, `setlist_proposed`. Qué envía el
+`suggestion_sent`, `search_empty`, `search_add_open`, `name_suggestion_sent`,
+`merch_order_start`, `qr_scan`, `setlist_proposed`. Qué envía el
 cliente, desde dónde y con qué props: [Analítica en la app y la web](/analitica-app).
 
 **Retención:** `public.purge_analytics_events(p_keep interval default '13 months')`
@@ -191,9 +192,12 @@ pagados en el rango: `paid_cents` por forma de pago, `fee_cents`, `units`,
 `top_items` (10 más vendidos); `client_events` `merch_order_start`.
 
 **`suggestions_report`** — creado en el rango: `link_suggestions` por estado,
-`link_hosts` (top 10), `setlist_proposals` por estado, `setlist_review_hours`
-p50, `concert_proposals` por `revisor:estado`, `entity_claims` por estado,
-`venue_feedback`, `client_events` (`suggestion_sent`, `setlist_proposed`).
+`link_hosts` (top 10), `name_suggestions` por `tipo:estado` (salas y artistas
+pedidos por nombre desde una búsqueda sin resultados), `setlist_proposals` por
+estado, `setlist_review_hours` p50, `concert_proposals` por `revisor:estado`,
+`entity_claims` por estado, `venue_feedback`, `client_events`
+(`suggestion_sent`, `setlist_proposed`, `name_suggestion_sent`, `search_empty`,
+`search_add_open`).
 
 ## El rol lector
 

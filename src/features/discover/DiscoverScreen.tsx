@@ -12,7 +12,7 @@ import VenueRow from './components/VenueRow';
 import { DiscoverArtist, DiscoverTabKey, DiscoverVenue } from './types';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { useDiscoverResults } from './hooks/useDiscoverResults';
-import { useSearch } from './hooks/useSearch';
+import { useNearMatches, useSearch } from './hooks/useSearch';
 import SearchResults, { SearchSection } from './components/SearchResults';
 import type { SearchRowItem } from './components/SearchResultRow';
 import type { SearchKind } from './services/discoverSearch.service';
@@ -22,6 +22,11 @@ import { useFollowedSubjects } from '../../hooks/useFollowedSubjects';
 import { SuggestConcertCard, SuggestConcertSheet } from '../suggestions/SuggestConcert';
 import { askForAccount } from '../../auth/askForAccount';
 import { FilterSheet } from '../../components/ui/FilterPills';
+import { SuggestNameSheet, type NameRequest } from '../suggestions/SuggestName';
+import SearchEmptyState, { AddMissing } from './components/SearchEmptyState';
+import { addOptionsFor, shownQuery, type AddKind } from './addOptions';
+import { track } from '../analytics/analytics';
+import { useAuth } from '../../contexts/AuthContext';
 
 type RouteState = { initialTab?: DiscoverTabKey } | undefined;
 
@@ -48,13 +53,6 @@ const PLACEHOLDER: Record<DiscoverTabKey, string> = {
   people: 'Busca a alguien',
 };
 
-const TAB_LABEL: Record<Exclude<DiscoverTabKey, 'all'>, string> = {
-  artists: 'artistas',
-  venues: 'salas',
-  events: 'conciertos',
-  people: 'personas',
-};
-
 const hrefOf = (item: SearchRowItem) => {
   if (item.kind === 'artist') return `/tabs/artist/${item.id}`;
   if (item.kind === 'venue') return `/tabs/venue/${item.id}`;
@@ -78,6 +76,10 @@ const DiscoverScreen: React.FC = () => {
   const [query, setQuery] = useState('');
   const [style, setStyle] = useState<string | null>(null);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  // The search the link sheet was opened from, sent along as its note.
+  const [suggestHint, setSuggestHint] = useState<string | undefined>(undefined);
+  const [nameRequest, setNameRequest] = useState<NameRequest | null>(null);
+  const { user } = useAuth();
   const [stylesOpen, setStylesOpen] = useState(false);
   // Short, so results follow the typing; emptying the box does not wait.
   const debouncedQuery = useDebouncedValue(query, 200);
@@ -169,29 +171,54 @@ const DiscoverScreen: React.FC = () => {
     </div>
   );
 
-  // «¿No encuentras un concierto?»: under an empty search and at the end of
-  // the results, for a concert we do not have yet.
-  const suggestCard = <SuggestConcertCard onOpen={() => setSuggestOpen(true)} />;
+  // «¿No encuentras un concierto?»: where there is no search to start from.
+  const suggestCard = (
+    <SuggestConcertCard
+      onOpen={() => {
+        setSuggestHint(undefined);
+        setSuggestOpen(true);
+      }}
+    />
+  );
+
+  // A search without what they wanted: add it from here. A concert opens the
+  // ticket-link sheet (the search goes along as a note); a venue or an artist
+  // the name sheet, already written. Both ask for the account at «Enviar».
+  const searchedName = shownQuery(query);
+  const addOptions = addOptionsFor(tab, searchedName);
+  const isEmpty = search.active && !search.loading && !search.failed && search.hits.length === 0;
+  const nearMatches = useNearMatches(search.query, kind, isEmpty);
+
+  const openAdd = (added: AddKind, source: 'empty' | 'results') => {
+    track('search_add_open', { kind: added, tab, source, signed_in: Boolean(user) });
+    if (added === 'event') {
+      setSuggestHint(searchedName);
+      setSuggestOpen(true);
+      return;
+    }
+    setNameRequest({ kind: added, name: searchedName });
+  };
+
+  // Counted once the empty state has stayed (not for every letter on the way).
+  const emptyKey = isEmpty ? `${tab}:${search.query}` : null;
+  const nearCount = nearMatches.length;
+  useEffect(() => {
+    if (!emptyKey) return;
+    const timer = window.setTimeout(() => track('search_empty', { tab, near_matches: nearCount, length: emptyKey.length - tab.length - 1 }), 1500);
+    return () => window.clearTimeout(timer);
+  }, [emptyKey, nearCount]);
 
   const noResults = (
-    <div className="flex flex-col gap-3">
-      {tab === 'all' ? (
-        <DiscoverEmptyState
-          title={`Sin resultados para "${search.query}"`}
-          description="Prueba con otra ortografía o busca por ciudad."
-          actionLabel="Borrar búsqueda"
-          onAction={() => setQuery('')}
-        />
-      ) : (
-        <DiscoverEmptyState
-          title={`Sin ${TAB_LABEL[tab]} para "${search.query}"`}
-          description="Puede que esté en otra pestaña."
-          actionLabel="Buscar en todo"
-          onAction={() => setTab('all')}
-        />
-      )}
-      {suggestCard}
-    </div>
+    <SearchEmptyState
+      tab={tab}
+      name={searchedName}
+      options={addOptions}
+      nearMatches={nearMatches}
+      onAdd={added => openAdd(added, 'empty')}
+      onOpen={openResult}
+      onClear={() => setQuery('')}
+      onSearchAll={tab === 'all' ? undefined : () => setTab('all')}
+    />
   );
 
   // «Recientes»: what you opened from the search, of the tab's kind.
@@ -260,7 +287,7 @@ const DiscoverScreen: React.FC = () => {
           ) : (
             <>
               <SearchResults hits={search.hits} kind={kind} onOpen={openResult} onSeeMore={next => setTab(TAB_OF_KIND[next])} />
-              {suggestCard}
+              <AddMissing options={addOptions} onAdd={added => openAdd(added, 'results')} />
             </>
           )
         )}
@@ -349,7 +376,8 @@ const DiscoverScreen: React.FC = () => {
         )}
       </div>
 
-      <SuggestConcertSheet isOpen={suggestOpen} onOpen={() => setSuggestOpen(true)} onClose={() => setSuggestOpen(false)} />
+      <SuggestConcertSheet isOpen={suggestOpen} hint={suggestHint} onOpen={() => setSuggestOpen(true)} onClose={() => setSuggestOpen(false)} />
+      <SuggestNameSheet request={nameRequest} onRestore={setNameRequest} onClose={() => setNameRequest(null)} />
     </div>
   );
 };

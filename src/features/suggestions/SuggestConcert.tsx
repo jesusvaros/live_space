@@ -49,9 +49,17 @@ type SuggestConcertSheetProps = {
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
+  /** What they were searching for when nothing came up: shown, and sent with the link as its note. */
+  hint?: string;
 };
 
-export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen, onOpen, onClose }) => {
+/** The note of a link sent from a search without results. */
+export const searchHintNote = (hint: string | undefined): string => {
+  const text = (hint ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return text ? `Buscaba: ${text}` : '';
+};
+
+export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen, onOpen, onClose, hint }) => {
   const { user } = useAuth();
   const location = useLocation();
   const [url, setUrl] = useState('');
@@ -60,6 +68,9 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
   const [error, setError] = useState('');
   const [alreadySent, setAlreadySent] = useState(false);
   const sendAfterAuth = useRef(false);
+  // The search they came from; a link restored after signing in keeps its own.
+  const [restoredNote, setRestoredNote] = useState<string | null>(null);
+  const note = restoredNote ?? searchHintNote(hint);
 
   // Back from signing in with Google/Apple or an email link: the sheet opens
   // again with what they had typed.
@@ -69,6 +80,7 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
     const draft = takeSuggestDraft();
     if (!draft) return;
     setUrl(draft.url);
+    setRestoredNote(draft.note);
     setStep('form');
     onOpen();
   }, [user]);
@@ -78,6 +90,7 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
     setStep('form');
     setError('');
     setAlreadySent(false);
+    setRestoredNote(null);
     sendAfterAuth.current = false;
   };
 
@@ -102,14 +115,14 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
       // Nothing is saved without an account. Keep what they typed and come
       // back here after signing in.
       rememberReturnTo(`${location.pathname}${location.search}`);
-      saveSuggestDraft({ url, note: '' });
+      saveSuggestDraft({ url, note });
       sendAfterAuth.current = true;
       setStep('auth');
       return;
     }
     setSending(true);
     try {
-      const result = await sendEventLinkSuggestion(url, '');
+      const result = await sendEventLinkSuggestion(url, note);
       if (result === 'sent' || result === 'already_sent') {
         takeSuggestDraft();
         setAlreadySent(result === 'already_sent');
@@ -166,7 +179,7 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
               <AuthPanel
                 confirmationNotice="Te hemos enviado un email. Pulsa el enlace en este móvil y te traemos aquí con el link que pegaste. Si lo abres en otro dispositivo, vuelve aquí y pulsa «Continuar»."
                 providerReturnPath={`${location.pathname}${location.search}`}
-                beforeProviderRedirect={async () => saveSuggestDraft({ url, note: '' })}
+                beforeProviderRedirect={async () => saveSuggestDraft({ url, note })}
               />
             </div>
             <button type="button" onClick={() => setStep('form')} className="mt-4 min-h-11 w-full text-sm font-semibold text-white/60">
@@ -187,6 +200,11 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
               <p className="m-0 mt-1.5 text-sm text-[#c9c5bd]">
                 Pega el link de la página donde se venden las entradas: la web de la sala, Entradium, DICE…
               </p>
+              {note && !restoredNote && hint ? (
+                <p className="m-0 mt-2 text-sm text-white/55">
+                  Buscabas <span className="font-semibold text-app-ink">«{hint.replace(/\s+/g, ' ').trim()}»</span>: lo apuntamos junto al link.
+                </p>
+              ) : null}
             </div>
             <label className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-white/55">Link de las entradas</span>

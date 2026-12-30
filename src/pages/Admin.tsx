@@ -14,6 +14,7 @@ import { supabase } from '../lib/supabase';
 import ClaimsQueue from '../components/admin/ClaimsQueue';
 import ClaimLinks from '../components/admin/ClaimLinks';
 import LinkCandidates from '../components/admin/LinkCandidates';
+import NameSuggestions from '../components/admin/NameSuggestions';
 import ConcertProposals from '../components/pro/ConcertProposals';
 import SetlistProposalsReview from '../features/setlist/SetlistProposalsReview';
 import AdminFestivalForm from '../components/admin/AdminFestivalForm';
@@ -408,6 +409,7 @@ const Admin: React.FC = () => {
 
         {activeTab === 'claims' && <ClaimsQueue />}
         {activeTab === 'suggested' && <LinkCandidates />}
+        {activeTab === 'suggested' && <NameSuggestions />}
         {activeTab === 'links' && <ClaimLinks />}
         {activeTab === 'concerts' && <ConcertProposals mode="moderation" />}
         {activeTab === 'setlists' && <SetlistProposalsReview mode="moderation" />}
