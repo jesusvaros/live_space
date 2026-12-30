@@ -20,7 +20,7 @@ const EVENT_CARD_RELATIONS = `
 
 // One concert's page: every column the page shows.
 const EVENT_CARD_SELECT = `
-  id,venue_place_id,name,description,starts_at,ends_at,city,address,latitude,longitude,genres,
+  id,venue_place_id,name,description,starts_at,time_tbc,ends_at,city,address,latitude,longitude,genres,
   is_free,price_tiers,ticket_url,source_url,status,created_by,created_at,updated_at,image_url,
   poster_thumb_url,poster_url,share_tag,timezone,festival_id,room,${EVENT_CARD_RELATIONS}
 `;
@@ -32,7 +32,7 @@ const EVENT_CARD_SELECT = `
  * The same columns as public.event_cards_json().
  */
 export const EVENT_CARD_LIST_SELECT = `
-  id,venue_place_id,name,starts_at,ends_at,city,address,latitude,longitude,genres,
+  id,venue_place_id,name,starts_at,time_tbc,ends_at,city,address,latitude,longitude,genres,
   is_free,price_tiers,ticket_url,status,created_by,created_at,image_url,
   poster_thumb_url,poster_url,share_tag,festival_id,${EVENT_CARD_RELATIONS}
 `;
