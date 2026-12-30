@@ -71,6 +71,34 @@ export const timeUpdates = (
   return {};
 };
 
+// What a status stamped on the title does to the concert. Only the two the
+// schema can hold: cancelled (status 'cancelled', cancelled_at) and postponed
+// without a new date («fecha por confirmar»: date_tbc, postponed_from).
+// «Sold out», «nueva fecha» and «próximamente» only come off the name: there
+// is no field for them.
+export const sourceStatusAction = (event: Pick<NormalizedEvent, 'titleStatus'>): 'cancelled' | 'postponed' | null =>
+  event.titleStatus === 'cancelled' || event.titleStatus === 'postponed' ? event.titleStatus : null;
+
+// Done in the database (apply_source_event_status, migration 20261230190000)
+// so it is the same as a manager cancelling or postponing: reservations are
+// released, the people going are told, and nothing a person did is undone. A
+// failure here never loses the concert: it is logged and the capture goes on.
+const applySourceStatus = async (
+  supabase: SupabaseClient,
+  eventId: string,
+  event: NormalizedEvent,
+  logger: Logger,
+): Promise<void> => {
+  const action = sourceStatusAction(event);
+  if (!action) return;
+  const { data, error } = await supabase.rpc('apply_source_event_status', { p_event_id: eventId, p_status: action });
+  if (error) {
+    logger.warn('Could not apply the status stamped on the title', { eventId, action, error: error.message });
+    return;
+  }
+  if (data && data !== 'unchanged') logger.info('Applied the status stamped on the title', { eventId, action });
+};
+
 export type UpsertEventResult = {
   row: EventRow;
   created: boolean;
@@ -112,6 +140,7 @@ export const upsertEvent = async (
     Object.assign(updates, timeUpdates(event, match.match, sourceId));
     const allowedUpdates = withoutManagerLocks(updates, match.match);
     if (Object.keys(allowedUpdates).length === 0) {
+      await applySourceStatus(supabase, match.match.id, event, logger);
       return {
         row: match.match,
         created: false,
@@ -134,6 +163,7 @@ export const upsertEvent = async (
       eventId: match.match.id,
       strategy: match.strategy,
     });
+    await applySourceStatus(supabase, match.match.id, event, logger);
 
     return {
       row: data as EventRow,
@@ -177,6 +207,7 @@ export const upsertEvent = async (
   logger.info('Inserted event from scraper', {
     eventId: (data as EventRow).id,
   });
+  await applySourceStatus(supabase, (data as EventRow).id, event, logger);
 
   return {
     row: data as EventRow,

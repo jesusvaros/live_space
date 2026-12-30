@@ -1,3 +1,5 @@
+import type { TitleStatus } from '../normalize/titleStatus.js';
+
 export type ArtistRole = 'headliner' | 'support' | 'guest' | 'unknown';
 export type EventType = 'concert' | 'festival' | 'session' | 'unknown';
 
@@ -39,6 +41,11 @@ export type NormalizedEvent = {
   offer?: EventOffer;
   imageUrl?: string;
   tourName?: string;
+  /**
+   * What the source stamped on the title («CANCELADO», «sold out»…), already
+   * taken off `canonicalName` (src/normalize/titleStatus.ts).
+   */
+  titleStatus?: TitleStatus;
   artists: NormalizedArtist[];
   venue: NormalizedVenue;
   confidence: number;
