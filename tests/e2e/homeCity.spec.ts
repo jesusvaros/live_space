@@ -70,8 +70,10 @@ test('«Ciudad principal» in Ajustes opens the same picker and saves to the pro
 
   await expect
     .poll(() =>
-      backend.calls.some(call => call.method === 'POST' && call.path.startsWith('/rest/v1/profiles') && (call.body || '').includes('"primary_city":"Barcelona"')),
+      backend.calls.some(call => call.method === 'PATCH' && call.path.startsWith('/rest/v1/profiles') && (call.body || '').includes('"primary_city":"Barcelona"')),
     )
     .toBe(true);
+  // Never an upsert: people cannot insert into profiles, so a POST is refused.
+  expect(backend.calls.some(call => call.method === 'POST' && call.path.startsWith('/rest/v1/profiles'))).toBe(false);
   expect(await page.evaluate(() => window.localStorage.getItem('live_space.city'))).toBe('Barcelona');
 });
