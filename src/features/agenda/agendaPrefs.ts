@@ -10,6 +10,9 @@ const followLocationKey = 'live_space.city.follow_location';
 // The profile's city as this device last saw it ("<userId>\n<city>"), to tell
 // a change made on another device from one made here (see homeCity.ts).
 const profileSeenKey = 'live_space.city.profile_seen';
+// The last push of the city to the profile that the server refused
+// ("<userId>\n<epoch ms>\n<city>"): not tried again on every app open.
+const pushRefusedKey = 'live_space.city.push_refused';
 const tastesKey = 'live_space.tastes.v1';
 const setupDoneKey = 'live_space.setup.v1';
 
@@ -73,6 +76,18 @@ export const readProfileSeen = (userId: string): string | undefined => {
 };
 export const persistProfileSeen = (userId: string, city: string | null) =>
   write(profileSeenKey, `${userId}\n${city ?? ''}`);
+
+export type RefusedCityPush = { userId: string; city: string; at: number };
+export const readRefusedPush = (): RefusedCityPush | null => {
+  const raw = read(pushRefusedKey);
+  if (raw === null) return null;
+  const [userId, at, ...rest] = raw.split('\n');
+  const time = Number(at);
+  return userId && Number.isFinite(time) ? { userId, city: rest.join('\n'), at: time } : null;
+};
+export const persistRefusedPush = (failure: RefusedCityPush) =>
+  write(pushRefusedKey, `${failure.userId}\n${failure.at}\n${failure.city}`);
+export const clearRefusedPush = () => remove(pushRefusedKey);
 
 // Genres are kept lowercased so they match however the catalogue spells them.
 export const genreKey = (genre: string) => genre.trim().toLocaleLowerCase('es');

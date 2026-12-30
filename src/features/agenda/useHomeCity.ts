@@ -2,18 +2,24 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   clearCity,
+  clearRefusedPush,
   isFollowingLocation,
   persistCity,
   persistProfileSeen,
+  persistRefusedPush,
   readProfileSeen,
+  readRefusedPush,
   readStoredCity,
   setFollowingLocation,
   subscribeCity,
 } from './agendaPrefs';
-import { chosenCity, syncHomeCity } from './homeCity';
+import { chosenCity, mayPushHomeCity, syncHomeCity } from './homeCity';
 
 // One profile write at a time, however many screens mount the hook.
 let pushing: string | null = null;
+// A push that failed is not repeated while the app stays open ("<userId>\n<city>"):
+// the effect below runs again on every profile or city change.
+let failedThisSession: string | null = null;
 
 /**
  * Keeps the device copy of the home city and the profile's equal (see
@@ -37,13 +43,28 @@ export const useHomeCitySync = () => {
       followingLocation,
     });
     if (action?.kind === 'push') {
-      pushing = action.city;
-      void updateProfile({ primary_city: action.city })
+      const { city } = action;
+      const attempt = `${userId}\n${city}`;
+      if (failedThisSession === attempt) return;
+      if (!mayPushHomeCity({ refused: readRefusedPush(), userId, city, now: Date.now() })) return;
+      pushing = city;
+      void updateProfile({ primary_city: city })
         .then(({ error }) => {
-          // On failure the device copy still drives the home; retried later.
-          if (!error) persistProfileSeen(userId, action.city);
+          if (!error) {
+            clearRefusedPush();
+            persistProfileSeen(userId, city);
+            return;
+          }
+          // The device copy still drives the home. updateProfile reports the
+          // failure to analytics; a refusal by the server (it has a code) is
+          // remembered so the next app opens do not repeat it, while a
+          // dropped connection is tried again on the next open.
+          failedThisSession = attempt;
+          if ((error as { code?: string }).code) persistRefusedPush({ userId, city, at: Date.now() });
         })
-        .catch(() => undefined)
+        .catch(() => {
+          failedThisSession = attempt;
+        })
         .finally(() => {
           pushing = null;
         });

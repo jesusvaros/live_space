@@ -79,6 +79,27 @@ export const syncHomeCity = (options: {
   return null;
 };
 
+/** How long a push the server refused waits before it is tried again. */
+export const REFUSED_PUSH_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether the device city may be sent to the profile now. A push the server
+ * refused (not a dropped connection) would be refused again on every app
+ * open: the same city for the same account waits a day. Another city, or
+ * another account, goes at once.
+ */
+export const mayPushHomeCity = (options: {
+  refused: { userId: string; city: string; at: number } | null;
+  userId: string;
+  city: string;
+  now: number;
+}): boolean => {
+  const { refused, userId, city, now } = options;
+  if (!refused || refused.userId !== userId || !sameCity(refused.city, city)) return true;
+  const waited = now - refused.at;
+  return waited < 0 || waited >= REFUSED_PUSH_RETRY_MS;
+};
+
 /** Search in the city picker: accents and case do not matter. */
 export const matchesCity = (name: string, query: string) => {
   const fold = (value: string) =>

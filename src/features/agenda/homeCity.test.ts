@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { chosenCity, matchesCity, resolveHomeCity, syncHomeCity } from './homeCity';
+import { chosenCity, matchesCity, mayPushHomeCity, REFUSED_PUSH_RETRY_MS, resolveHomeCity, syncHomeCity } from './homeCity';
 import {
   clearCity,
+  clearRefusedPush,
   isFollowingLocation,
   persistCity,
   persistProfileSeen,
+  persistRefusedPush,
   readProfileSeen,
+  readRefusedPush,
   readStoredCity,
   setFollowingLocation,
   subscribeCity,
@@ -128,5 +131,42 @@ describe('city prefs on the device', () => {
     expect(readProfileSeen('u2')).toBeUndefined();
     persistProfileSeen('u1', null);
     expect(readProfileSeen('u1')).toBe('');
+  });
+});
+
+describe('mayPushHomeCity', () => {
+  const refused = { userId: 'u1', city: 'Sevilla', at: 1_000 };
+
+  it('goes ahead when nothing was refused', () => {
+    expect(mayPushHomeCity({ refused: null, userId: 'u1', city: 'Sevilla', now: 2_000 })).toBe(true);
+  });
+
+  it('waits a day before repeating a push the server refused', () => {
+    expect(mayPushHomeCity({ refused, userId: 'u1', city: 'sevilla', now: 2_000 })).toBe(false);
+    expect(mayPushHomeCity({ refused, userId: 'u1', city: 'Sevilla', now: 1_000 + REFUSED_PUSH_RETRY_MS - 1 })).toBe(false);
+    expect(mayPushHomeCity({ refused, userId: 'u1', city: 'Sevilla', now: 1_000 + REFUSED_PUSH_RETRY_MS })).toBe(true);
+  });
+
+  it('does not hold back another city or another account', () => {
+    expect(mayPushHomeCity({ refused, userId: 'u1', city: 'Madrid', now: 2_000 })).toBe(true);
+    expect(mayPushHomeCity({ refused, userId: 'u2', city: 'Sevilla', now: 2_000 })).toBe(true);
+  });
+
+  it('does not wait for ever when the clock went back', () => {
+    expect(mayPushHomeCity({ refused, userId: 'u1', city: 'Sevilla', now: 500 })).toBe(true);
+  });
+});
+
+describe('refused push on the device', () => {
+  beforeEach(() => {
+    stubLocalStorage();
+  });
+
+  it('is remembered with its account, city and time, and can be cleared', () => {
+    expect(readRefusedPush()).toBeNull();
+    persistRefusedPush({ userId: 'u1', city: 'A Coruña', at: 1234 });
+    expect(readRefusedPush()).toEqual({ userId: 'u1', city: 'A Coruña', at: 1234 });
+    clearRefusedPush();
+    expect(readRefusedPush()).toBeNull();
   });
 });
