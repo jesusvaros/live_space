@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { OTHER, signInWithFakeBackend, supabaseUrl } from './fakeSession';
 
-// The moment viewer: opens over the page it was called from with the moments
-// that page already has (no request), moves between them, links to the
+// The moment viewer: a card over the page it was called from, with the moments
+// that page already has (no request). Who posted it, «Seguir» and ♥ are part
+// of the card and never go away; it moves between moments, links to the
 // concert and closes back to the exact place.
 
 const EVENT = '30000000-0000-4000-8000-000000000001';
@@ -77,6 +78,38 @@ test('a moment opens over the profile, swipes to the next and closes where it wa
   await expect(viewer).toBeVisible();
   await expect(viewer.getByText('2 / 3')).toBeVisible();
   await expect(viewer.getByText('El bis')).toBeVisible();
+
+  // The credit, «Seguir» and ♥ sit in the same card as the picture, which
+  // does not take the whole screen: the page stays around it.
+  const card = viewer.locator('[data-moment-card]:not([inert])');
+  const credit = card.locator('[data-moment-credit]');
+  const follow = card.getByRole('button', { name: 'Seguir a @ruido' });
+  const like = card.getByRole('button', { name: 'Me gusta' });
+  const media = card.locator('[data-moment-media]');
+  await expect(credit).toContainText('@ruido');
+  await expect(follow).toBeVisible();
+  await expect(like).toBeVisible();
+  await expect(media.locator('[data-moment-watermark]')).toHaveText('@ruido · Live Space');
+  const screen = page.viewportSize()!;
+  const cardBox = (await card.boundingBox())!;
+  const mediaBox = (await media.boundingBox())!;
+  expect(cardBox.y).toBeGreaterThan(40);
+  expect(mediaBox.height).toBeLessThan(screen.height * 0.85);
+  expect((await credit.boundingBox())!.y + 40).toBeLessThan(mediaBox.y + 1);
+
+  // Tapping the picture hides nothing.
+  await media.click({ position: { x: mediaBox.width / 2, y: mediaBox.height / 2 } });
+  await page.waitForTimeout(450);
+  await expect(credit).toBeVisible();
+  await expect(follow).toBeVisible();
+  await expect(like).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+
+  // «Seguir» follows them and stays there as «Siguiendo».
+  await follow.click();
+  await expect(card.getByRole('button', { name: 'Siguiendo a @ruido' })).toBeVisible();
+  await expect.poll(() => backend.calls.some(call => call.method === 'POST' && call.path.startsWith('/rest/v1/follows'))).toBe(true);
+
   // On their own profile the author is not a link; the concert and venue are.
   await expect(viewer.getByRole('button', { name: /^Perfil de/ })).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: /^Concierto: Frisbi en Sala X/ })).toBeVisible();
@@ -99,6 +132,56 @@ test('a moment opens over the profile, swipes to the next and closes where it wa
   await expect(viewer).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/profile/${OTHER}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Ruido' })).toBeVisible();
+});
+
+test('swiping the card with a finger moves to the next moment, credit and all', async ({ page }) => {
+  test.skip(!test.info().project.use.hasTouch, 'touch only');
+  await signInWithFakeBackend(page);
+  await page.route(`${supabaseUrl}/rest/v1/rpc/get_profile_page`, route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pagePayload) }));
+  await page.goto(`/profile/${OTHER}`);
+  await page.getByRole('button', { name: 'Desde la valla' }).tap();
+  const viewer = page.getByRole('dialog', { name: 'Momento' });
+  await expect(viewer.getByText('1 / 3')).toBeVisible();
+  const { width, height } = page.viewportSize()!;
+
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from[0], y: from[1] }] });
+    for (let step = 1; step <= 10; step += 1) {
+      const x = from[0] + ((to[0] - from[0]) * step) / 10;
+      const y = from[1] + ((to[1] - from[1]) * step) / 10;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+      await page.waitForTimeout(12);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+
+  await drag([width * 0.85, height / 2], [width * 0.1, height / 2]);
+  await expect(viewer.getByText('2 / 3')).toBeVisible();
+  const card = viewer.locator('[data-moment-card]:not([inert])');
+  await expect(card.getByText('El bis')).toBeVisible();
+  await expect(card.locator('[data-moment-credit]')).toContainText('@ruido');
+  await expect(card.getByRole('button', { name: 'Seguir a @ruido' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Me gusta' })).toBeVisible();
+
+  // Pulling the picture down closes it, back on the profile.
+  await drag([width / 2, height * 0.35], [width / 2, height * 0.75]);
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/profile/${OTHER}$`));
+});
+
+test('signed out, «Seguir» and ♥ are there and ask for an account', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('live_space.onboarding_seen', '1'));
+  await page.route(`${supabaseUrl}/**`, route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  await page.route(`${supabaseUrl}/rest/v1/rpc/get_profile_page`, route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(pagePayload) }));
+  await page.goto(`/profile/${OTHER}`);
+  await page.getByRole('button', { name: 'El bis' }).click();
+  const card = page.getByRole('dialog', { name: 'Momento' }).locator('[data-moment-card]:not([inert])');
+  await expect(card.getByRole('button', { name: 'Me gusta' })).toBeVisible();
+  await card.getByRole('button', { name: 'Seguir a @ruido' }).click();
+  await expect(page.getByText('Crea tu cuenta para seguir a gente y ver sus fotos de conciertos.')).toBeVisible();
 });
 
 test('the concert link in the viewer leaves it and opens the concert', async ({ page }) => {

@@ -25,7 +25,7 @@ const MomentViewerHost: React.FC = () => {
 
   if (!session) return null;
   return (
-    <React.Suspense fallback={<div className="fixed inset-0 z-[2500] bg-black" />}>
+    <React.Suspense fallback={<div className="fixed inset-0 z-[2500] bg-black/75" />}>
       <MomentViewer
         moments={session.moments}
         startIndex={session.index}

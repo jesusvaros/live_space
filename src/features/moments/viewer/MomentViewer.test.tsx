@@ -9,11 +9,25 @@ const mocks = vi.hoisted(() => ({
   liked: new Set<string>(),
   setLiked: vi.fn(),
   deleteMyPost: vi.fn(async (_id: string) => undefined),
+  following: new Set<string>(),
+  followReady: true,
+  setFollowing: vi.fn(async (_id: string, _on: boolean) => undefined),
 }));
 
 vi.mock('../../../contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('../../blocks/useBlockedUsers', () => ({ useBlockedUserIds: () => mocks.blocked }));
-vi.mock('../../photos/usePostLikes', () => ({ usePostLikes: () => ({ likedIds: mocks.liked, setLiked: mocks.setLiked }) }));
+vi.mock('../../photos/usePostLikes', () => ({
+  usePostLikes: () => ({ likedIds: mocks.liked, ready: Boolean(mocks.user), signedIn: Boolean(mocks.user), setLiked: mocks.setLiked }),
+}));
+vi.mock('./viewerFollow', () => ({
+  useViewerFollow: () => ({
+    signedIn: Boolean(mocks.user),
+    ready: Boolean(mocks.user) && mocks.followReady,
+    following: mocks.following,
+    setFollowing: mocks.setFollowing,
+  }),
+}));
+vi.mock('../../people/photographers.service', () => ({ compactCount: (value: number) => String(value) }));
 vi.mock('../../photos/postCollections', () => ({ deleteMyPost: (id: string) => mocks.deleteMyPost(id) }));
 vi.mock('../../community', () => ({ MomentReuseControls: () => null, ReportMomentButton: () => null }));
 vi.mock('../../socialImport', () => ({ ExternalMomentCard: () => <div>clip importado</div> }));
@@ -39,6 +53,7 @@ const moment = (id: string, over: Partial<ViewerMoment> = {}): ViewerMoment => (
   avatarUrl: null,
   capturedAt: '2026-10-03T21:39:00Z',
   songTitle: null,
+  likes: null,
   external: null,
   event: {
     id: 'e1',
@@ -52,27 +67,30 @@ const moment = (id: string, over: Partial<ViewerMoment> = {}): ViewerMoment => (
 
 const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
 
-const open = (moments: ViewerMoment[], options: { at?: string; startIndex?: number; onClose?: () => void; onRemoved?: (id: string) => void } = {}) =>
-  render(
-    <MemoryRouter initialEntries={[options.at ?? '/profile/lucia-page']}>
-      <Routes>
-        <Route
-          path="*"
-          element={(
-            <>
-              <Where />
-              <MomentViewer
-                moments={moments}
-                startIndex={options.startIndex ?? 0}
-                onClose={options.onClose ?? (() => undefined)}
-                onRemoved={options.onRemoved}
-              />
-            </>
-          )}
-        />
-      </Routes>
-    </MemoryRouter>,
-  );
+type OpenOptions = { at?: string; startIndex?: number; onClose?: () => void; onRemoved?: (id: string) => void };
+
+const tree = (moments: ViewerMoment[], options: OpenOptions = {}) => (
+  <MemoryRouter initialEntries={[options.at ?? '/profile/lucia-page']}>
+    <Routes>
+      <Route
+        path="*"
+        element={(
+          <>
+            <Where />
+            <MomentViewer
+              moments={moments}
+              startIndex={options.startIndex ?? 0}
+              onClose={options.onClose ?? (() => undefined)}
+              onRemoved={options.onRemoved}
+            />
+          </>
+        )}
+      />
+    </Routes>
+  </MemoryRouter>
+);
+
+const open = (moments: ViewerMoment[], options: OpenOptions = {}) => render(tree(moments, options));
 
 describe('MomentViewer', () => {
   beforeEach(() => {
@@ -81,6 +99,9 @@ describe('MomentViewer', () => {
     mocks.liked = new Set();
     mocks.setLiked.mockClear();
     mocks.deleteMyPost.mockClear();
+    mocks.following = new Set();
+    mocks.followReady = true;
+    mocks.setFollowing.mockClear();
     HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
     HTMLMediaElement.prototype.pause = vi.fn();
   });
@@ -166,11 +187,10 @@ describe('MomentViewer', () => {
     expect(screen.queryByRole('button', { name: 'Eliminar' })).toBeNull();
   });
 
-  it('hides everything but the picture on a tap, and brings it back', () => {
+  it('keeps who posted it, «Seguir» and ♥ on the card whatever is tapped', () => {
     vi.useFakeTimers();
     open([moment('a')]);
     const photo = screen.getByAltText('Foto de @lucia');
-    const close = screen.getByRole('button', { name: 'Cerrar' });
     const tap = () => {
       fireEvent.pointerDown(photo, { pointerId: 1, clientX: 100, clientY: 300 });
       fireEvent.pointerUp(photo, { pointerId: 1, clientX: 100, clientY: 300 });
@@ -178,11 +198,74 @@ describe('MomentViewer', () => {
         vi.advanceTimersByTime(400);
       });
     };
-    expect(close.parentElement).not.toHaveClass('invisible');
+    const shown = () => {
+      const cardOf = photo.closest('[data-moment-card]')!;
+      // Credit, follow and like live in the same card as the picture.
+      expect(cardOf).toContainElement(screen.getByRole('button', { name: 'Perfil de @lucia' }));
+      expect(cardOf).toContainElement(screen.getByRole('button', { name: 'Seguir a @lucia' }));
+      expect(cardOf).toContainElement(screen.getByRole('button', { name: 'Me gusta' }));
+      expect(screen.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+      expect(document.querySelector('.invisible, .opacity-0[data-moment-credit]')).toBeNull();
+    };
+    shown();
     tap();
-    expect(close.parentElement).toHaveClass('invisible');
+    shown();
     tap();
-    expect(close.parentElement).not.toHaveClass('invisible');
+    shown();
+  });
+
+  it('writes the credit on the picture itself', () => {
+    open([moment('a')]);
+    const mark = document.querySelector('[data-moment-watermark]');
+    expect(mark).toHaveTextContent('@lucia · Live Space');
+    expect(mark?.closest('[data-moment-media]')).toContainElement(screen.getByAltText('Foto de @lucia'));
+  });
+
+  it('asks a signed-out person to follow, through the same call', () => {
+    open([moment('a')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir a @lucia' }));
+    expect(mocks.setFollowing).toHaveBeenCalledWith('lucia', true);
+  });
+
+  it('shows «Siguiendo» for someone already followed and unfollows on a tap', () => {
+    mocks.user = { id: 'pepe' };
+    mocks.following = new Set(['lucia']);
+    open([moment('a')]);
+    const button = screen.getByRole('button', { name: 'Siguiendo a @lucia' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button).toHaveTextContent('Siguiendo');
+    fireEvent.click(button);
+    expect(mocks.setFollowing).toHaveBeenCalledWith('lucia', false);
+  });
+
+  it('has no «Seguir» on your own moment, nor before knowing who you follow', () => {
+    mocks.user = { id: 'lucia' };
+    open([moment('a')]);
+    expect(screen.queryByRole('button', { name: /^(Seguir|Siguiendo) a/ })).toBeNull();
+    expect(screen.getByText('@lucia')).toBeInTheDocument();
+    cleanup();
+    mocks.user = { id: 'pepe' };
+    mocks.followReady = false;
+    open([moment('a')]);
+    expect(screen.queryByRole('button', { name: /^(Seguir|Siguiendo) a/ })).toBeNull();
+  });
+
+  it('counts the ♥ when the list brought the number, moving with yours', () => {
+    mocks.user = { id: 'pepe' };
+    const list = [moment('a', { likes: 12 })];
+    const view = open(list);
+    expect(screen.getByRole('button', { name: 'Me gusta (12)' })).toHaveTextContent('12');
+    mocks.liked = new Set(['a']);
+    view.rerender(tree(list));
+    expect(screen.getByRole('button', { name: 'Quitar me gusta (13)' })).toHaveTextContent('13');
+  });
+
+  it('only the card on screen can be used; its neighbours wait', () => {
+    open([moment('a'), moment('b', { userId: 'pepe', author: '@pepe' })]);
+    expect(screen.getAllByRole('button', { name: 'Me gusta' })).toHaveLength(1);
+    const next = document.querySelector('[data-moment-slide="b"] [data-moment-card]');
+    expect(next).toHaveAttribute('aria-hidden', 'true');
+    expect(next).toHaveAttribute('inert');
   });
 
   it('closes with Escape and with the button Android’s back presses', () => {

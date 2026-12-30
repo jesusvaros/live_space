@@ -10,6 +10,8 @@ import { Profile, PostWithSetlist } from '../lib/types';
 import { friendsService, groupByEvent, type Relation } from '../services/friends.service';
 import Avatar from '../components/ui/Avatar';
 import FollowPersonButton from '../features/friends/FollowPersonButton';
+import { FOLLOWS_CHANGED } from '../features/friends/followsChanged';
+import { getMomentViewerSession } from '../features/moments/viewer/viewerStore';
 import { getEventCoverImage } from '../features/events/utils';
 import { useAuth } from '../contexts/AuthContext';
 import AppShell from '../components/AppShell';
@@ -164,6 +166,16 @@ const ProfileDetail: React.FC = () => {
       live = false;
     };
   }, [mySubjectId, relationRead, theirSubjectId, theirId, viewerId]);
+
+  // «Seguir» tapped on one of their moments, open over this page: the button
+  // here reads the relation again.
+  useEffect(() => {
+    const onFollows = () => {
+      if (getMomentViewerSession()) setRelationRead(false);
+    };
+    window.addEventListener(FOLLOWS_CHANGED, onFollows);
+    return () => window.removeEventListener(FOLLOWS_CHANGED, onFollows);
+  }, []);
 
   useOwnPostPublished(post => {
     if (post.authorId === id) void loadProfile(true);

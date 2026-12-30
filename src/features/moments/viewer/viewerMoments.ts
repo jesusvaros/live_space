@@ -29,6 +29,8 @@ export type ViewerMoment = {
   avatarUrl: string | null;
   capturedAt: string | null;
   songTitle: string | null;
+  // ♥ count when the list it came from carries it (the concert's); else null.
+  likes: number | null;
   // Imported Instagram / TikTok / YouTube clip: plays on its platform.
   external: ExternalMomentPost | null;
   event: ViewerEvent | null;
@@ -47,6 +49,7 @@ export type MomentRow = ExternalMomentPost & {
   created_at?: string | null;
   song_title?: string | null;
   resolved_song_title?: string | null;
+  like_count?: number | null;
   profiles?: { username?: string | null; display_name?: string | null; avatar_url?: string | null } | null;
   events?: {
     id?: string;
@@ -94,6 +97,7 @@ export const fromPostRow = (row: MomentRow, card?: EventListItem | null): Viewer
   avatarUrl: row.profiles?.avatar_url ?? null,
   capturedAt: row.captured_at || row.created_at || null,
   songTitle: row.resolved_song_title || row.song_title || null,
+  likes: typeof row.like_count === 'number' ? row.like_count : null,
   external: row.source && EXTERNAL_SOURCES.includes(row.source) ? row : null,
   event: viewerEvent(row, card),
 });
@@ -105,6 +109,7 @@ export const fromTimelineMoment = (moment: TimelineMoment, card?: EventListItem 
     const base = fromPostRow(row, card);
     return {
       ...base,
+      likes: base.likes ?? moment.likes ?? null,
       author: base.author ?? (moment.userName ? `@${moment.userName}` : null),
       avatarUrl: base.avatarUrl ?? moment.avatarUrl ?? null,
     };
@@ -120,6 +125,7 @@ export const fromTimelineMoment = (moment: TimelineMoment, card?: EventListItem 
     avatarUrl: moment.avatarUrl ?? null,
     capturedAt: moment.capturedAt || moment.createdAt || null,
     songTitle: null,
+    likes: moment.likes ?? null,
     external: null,
     event: card ? viewerEvent({ event_id: card.id }, card) : null,
   };
@@ -178,6 +184,13 @@ export const eventDay = (iso: string | null | undefined, now = new Date()) => {
     })
     .replace(/\./g, '');
 };
+
+/**
+ * The credit written on the picture itself, so a screenshot cropped to the
+ * photo still says whose it is: "@lucia · Live Space".
+ */
+export const momentWatermark = (moment: Pick<ViewerMoment, 'author' | 'external'>) =>
+  moment.external ? '' : [moment.author, 'Live Space'].filter(Boolean).join(' · ');
 
 export type ViewerTarget = { kind: 'event' | 'artist' | 'venue' | 'profile'; id: string };
 

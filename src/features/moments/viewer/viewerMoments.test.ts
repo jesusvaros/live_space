@@ -9,6 +9,7 @@ import {
   isCurrentPage,
   momentFull,
   momentStill,
+  momentWatermark,
   momentWhen,
   targetPath,
   type MomentRow,
@@ -104,6 +105,12 @@ describe('fromTimelineMoment', () => {
     expect(fromTimelineMoment(moment, card).event?.id).toBe('e1');
   });
 
+  it('brings the ♥ count of the concert, which a plain row does not have', () => {
+    expect(fromTimelineMoment({ ...moment, likes: 7 }).likes).toBe(7);
+    expect(fromTimelineMoment({ ...moment, likes: 7, post: row() as unknown as TimelineMoment['post'] }).likes).toBe(7);
+    expect(fromPostRow(row()).likes).toBeNull();
+  });
+
   it('prefers the row when there is one', () => {
     const withPost = { ...moment, post: row({ profiles: null }) as unknown as TimelineMoment['post'] };
     const result = fromTimelineMoment(withPost);
@@ -165,6 +172,11 @@ describe('labels', () => {
     expect(momentWhen('2025-10-03T12:39:00Z', now)).toContain('2025');
     expect(momentWhen(null, now)).toBe('');
     expect(momentWhen('nope', now)).toBe('');
+  });
+  it('writes the credit for the picture: the handle and the app, nothing on an imported clip', () => {
+    expect(momentWatermark({ author: '@lucia', external: null })).toBe('@lucia · Live Space');
+    expect(momentWatermark({ author: null, external: null })).toBe('Live Space');
+    expect(momentWatermark(fromPostRow(row({ source: 'instagram', external_url: 'https://instagram.com/p/x' })))).toBe('');
   });
   it('names the concert day', () => {
     expect(eventDay('2026-10-03T12:00:00Z', now)).toBe('3 oct');
