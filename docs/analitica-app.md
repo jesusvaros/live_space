@@ -70,6 +70,10 @@ error, nunca el mensaje), `notificationType`.
 | `merch_order_start` | `payment` (`in_app` \| `at_stand`), `lines`, `units` | EventMerchSection |
 | `qr_scan` | `source` (`home_button`, `upload_button`, `link`), `valid` | ScanConcertFab, Upload |
 | `setlist_proposed` | `status` (`pending` \| `approved`), `songs` | setlistProposals.ts |
+| `share_created` | `kind` (`event`, `post`, `profile`), `method` (`system` hoja del sistema, `copy`), `signed` (el enlace lleva el @usuario) | useShare (concierto, momentos), ShareSheet |
+| `share_opened` | `kind` (`event`, `post`), `via` (`app_link` enlace con la app instalada, `install` primer arranque tras instalar desde el enlace, `web`), `signed` | ShareArrival |
+| `install_attributed` | `source` (`share`), `signed`, `moment` | installReferrer.ts (Play Install Referrer, una vez por instalación) |
+| `follow_from_share` | `after_sign_in` (el «Seguir» se dio sin cuenta y se completó al entrar) | ShareArrival; va junto a `follow` con `source: share` |
 | `share_link` | `kind` (`event`, `post`, `wrapped`, `qr_poster`), `method` (`share`, `copy`, `download`) | ShareSheet, Wrapped, EventQr |
 | `activity_bell_tapped` | `unread` | campana de la barra superior (`ActivityBell`) |
 | `activity_opened` | `items`, `unread` | «Actividad» (`/actividad`), una vez al cargar |

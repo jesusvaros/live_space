@@ -97,7 +97,7 @@ export const LandingHeader: React.FC<{ partner?: string }> = ({ partner }) => (
   </header>
 );
 
-const StoreButton: React.FC<{ href: string; store: string }> = ({ href, store }) => (
+export const StoreButton: React.FC<{ href: string; store: string }> = ({ href, store }) => (
   <a
     href={href}
     rel="noopener"

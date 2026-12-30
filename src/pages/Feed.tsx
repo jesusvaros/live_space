@@ -15,6 +15,7 @@ import { useBlockedUserIds } from '../features/blocks/useBlockedUsers';
 import { useFollowedSubjects } from '../hooks/useFollowedSubjects';
 import { useFollowedEntities } from '../hooks/useFollowedEntities';
 import ShareSheet from '../components/ShareSheet';
+import { useShare } from '../features/share/useShare';
 import GeneratedPoster from '../components/ui/GeneratedPoster';
 import { videoPoster } from '../media/videoPoster';
 import { IconHeart, IconHeartFilled, IconPlus, IconShare } from '../components/icons';
@@ -229,7 +230,7 @@ const Feed: React.FC = () => {
   const [hasMore, setHasMore] = useState(true);
   const [songNumbers, setSongNumbers] = useState<Record<string, number>>({});
   const { likedIds, setLiked } = usePostLikes();
-  const [shareId, setShareId] = useState<string | null>(null);
+  const { share, fallbackLink: shareLink, closeFallback: closeShare } = useShare();
   // While there are few public moments the tab shows the week's concerts
   // (with the latest clips on top) instead of a thin feed.
   const [publicMoments, setPublicMoments] = useState<number | null>(null);
@@ -601,7 +602,12 @@ const Feed: React.FC = () => {
                 group={item.group}
                 liked={likedIds.has(item.post.id)}
                 onLike={() => toggleLike(item.post.id)}
-                onShare={() => setShareId(item.post.id)}
+                onShare={() => share({
+                  kind: 'post',
+                  eventId: item.post.event_id,
+                  momentId: item.post.id,
+                  text: item.post.events?.name ? `Mira este momento de ${item.post.events.name} en Live Space` : 'Mira este momento en Live Space',
+                })}
                 onSeen={() => noteSeen(item.post.id)}
               />
             ),
@@ -614,12 +620,7 @@ const Feed: React.FC = () => {
         </div>
       )}
 
-      <ShareSheet
-        isOpen={Boolean(shareId)}
-        onClose={() => setShareId(null)}
-        kind="post"
-        link={shareId ? `${window.location.origin}/post/${shareId}` : ''}
-      />
+      <ShareSheet isOpen={Boolean(shareLink)} onClose={closeShare} kind="post" link={shareLink} />
     </div>
   );
 };

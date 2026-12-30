@@ -25,6 +25,9 @@ import UploadLauncher from './features/upload/UploadLauncher';
 import ConcertAlertsListener from './features/alerts/ConcertAlertsListener';
 import PushNotifications from './features/notifications/PushNotifications';
 import ShareTargetListener from './features/socialImport/ShareTargetListener';
+import ShareArrival from './features/share/ShareArrival';
+import { installShareForLaunch } from './features/share/installReferrer';
+import { parseShareUrl, shareAppPath } from './shared/shareLinks';
 import { useAppAnalytics } from './features/analytics/useAppAnalytics';
 import { useHomeCitySync } from './features/agenda/useHomeCity';
 import Welcome from './pages/Welcome';
@@ -125,6 +128,14 @@ const UploadRedirect = () => {
   return <Navigate to={`/tabs/upload${location.search}`} replace />;
 };
 
+// /c/<id>?de=<username>: the public share link, when it is opened inside the
+// app's own router (the installed app gets it through AuthDeepLinks).
+const SharedLinkRedirect = () => {
+  const location = useLocation();
+  const target = parseShareUrl(`https://app${location.pathname}${location.search}`);
+  return <Navigate to={target ? shareAppPath(target) : '/tabs/events'} replace />;
+};
+
 const CreateEventRedirect = () => {
   const location = useLocation();
   return <Navigate to="/tabs/create-event" replace state={location.state} />;
@@ -154,8 +165,9 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 // First open without an account goes to the onboarding, once. Not when the
-// app was opened by a link (a concert QR, a shared concert): that person
-// came for something specific.
+// app was opened by a link (a concert QR, a shared concert) or was just
+// installed from one (Play install referrer): that person came for
+// something specific.
 const FirstRunGate = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
@@ -173,8 +185,11 @@ const FirstRunGate = () => {
       return;
     }
     CapacitorApp.getLaunchUrl()
-      .then(launch => {
-        if (!launch?.url) go();
+      .then(async launch => {
+        if (launch?.url) return;
+        // Just installed from a shared concert: ShareArrival opens it.
+        if (await installShareForLaunch()) return;
+        go();
       })
       .catch(go);
   }, [loading, user, navigate]);
@@ -309,6 +324,7 @@ const AppRoutes = () => {
       <ConcertAlertsListener />
       <PushNotifications />
       <ShareTargetListener />
+      <ShareArrival />
       <MomentViewerHost />
       <React.Suspense fallback={<div className="h-dvh bg-app-bg" />}>
         <Routes>
@@ -337,6 +353,7 @@ const AppRoutes = () => {
           <Route path="/ajustes/:section" element={<RequireAuth>{deferredPage(<SettingsScreen />)}</RequireAuth>} />
           <Route path="/create-event" element={<RequireAuth><CreateEventRedirect /></RequireAuth>} />
           <Route path="/upload" element={<UploadRedirect />} />
+          <Route path="/c/:id" element={<SharedLinkRedirect />} />
           {/* Morning-after nudge: clips found in the gallery, ready to publish */}
           <Route path="/subir/sugerido" element={<RequireAuth>{deferredPage(<SuggestedUpload />)}</RequireAuth>} />
           <Route path="/reclamar/enlace/:token" element={<RequireAuth>{deferredPage(<JoinByLink mode="claim" />)}</RequireAuth>} />

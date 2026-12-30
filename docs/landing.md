@@ -24,6 +24,7 @@ configuración `vite.site.config.ts`) y sus imágenes en `site-public/`.
 | `/festival/<slug>/` | Landing de festival (`src/landing/pages/FestivalLanding.tsx`), prerenderizada. |
 | `/concierto/…`, `/sala/…`, `/artista/…`, `/{madrid,barcelona}/conciertos/…` | Fichas en HTML estático, sin JavaScript, con foto, datos, JSON-LD y el bloque «¿Vas a ir? Grábalo y súbelo» con el botón de descarga. Estilos en `site-public/landing/fichas.css`. |
 | `/privacidad/`, `/condiciones/`, `/borrar-cuenta/`, `/licencia-momentos/` | Textos legales de `docs/legal/*.md` (`src/landing/pages/LegalLanding.tsx`), prerenderizados con el texto en el HTML para leerse sin JavaScript. Enlazados en el pie de todas las páginas. `/borrar-cuenta/` es la página que pide Google Play para borrar la cuenta sin la app. |
+| `/c/<id>?de=<usuario>` | Concierto compartido desde la app (`src/landing/pages/ShareLanding.tsx`): cartel, fecha, sala, quién lo comparte, «Abrir en la app» y «Descargar en Google Play» (con el concierto en `referrer=`); en iPhone, «Muy pronto en iPhone». Prerenderizada por concierto solo para la vista previa del enlace; `noindex`. Ver [Arquitectura](./arquitectura.md#compartir-un-concierto). |
 | Rutas antiguas de la app (`/tabs/*`, `/welcome`, `/upload`…) | 302 a `/`. Las URL con UUID de concierto, sala o artista van con 301 a su ficha. |
 | Cualquier otra | `404.html`. |
 
@@ -131,6 +132,7 @@ escrito del autor. Una foto nueva entra con su URL de origen y su licencia en
 | `VITE_CONTACT_EMAIL` | Dirección del botón «Pide tu QR» / «¿Organizas…?» y contacto de los textos legales (`{{EMAIL}}`). Si está vacía, el botón no aparece y los textos muestran «[EMAIL DE CONTACTO]». |
 | `VITE_LEGAL_OWNER` | Responsable del tratamiento en la política de privacidad y las condiciones (`{{TITULAR}}`). Vacía: «[TITULAR]». Ponerla también en el `.env` del build de la app. |
 | `VITE_ANDROID_URL`, `VITE_IOS_URL` | Enlaces de Google Play y App Store. Con alguno definido, la lista de espera se sustituye por los botones de tienda. |
+| `ANDROID_CERT_SHA256` | Huella SHA-256 del certificado de firma de Play (pública). Con ella el prerender escribe `/.well-known/assetlinks.json` y los enlaces compartidos abren la app sin pasar por la web. Vacía: no se escribe el archivo. Ver [runbook](./runbooks.md#enlaces-compartidos-abrir-la-app-directamente-paso-humano). |
 | `PUBLIC_SITE_URL` | URL de la web: canonical y sitemap del prerender y, como `VITE_PUBLIC_SITE_URL`, enlaces y QR. Vacía: `https://livespace-dusky.vercel.app` (`src/shared/siteUrl.ts`). Va en los QR impresos: fijarla antes de imprimir. |
 
 En el despliegue son variables del repo (`vars.*`) que lee `publish-web.yml`.
@@ -148,5 +150,8 @@ festival se generan en `buildPublicSite.ts` con canonical, Open Graph y JSON-LD.
   de RLS: lo aprueba una persona). Hasta entonces el formulario responde «No
   hemos podido apuntarte».
 - Dominio definitivo, `VITE_CONTACT_EMAIL` y, al publicar, los enlaces de tienda.
+- Variable `ANDROID_CERT_SHA256` (huella del certificado de firma de Play) para
+  que los enlaces compartidos y los QR abran la app sin pasar por la web
+  ([runbook](./runbooks.md#enlaces-compartidos-abrir-la-app-directamente-paso-humano)).
 - Fotos propias de cada festival para su portada.
 - QR real (escaneable) en la franja de festival; ahora es un icono.

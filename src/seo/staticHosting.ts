@@ -31,7 +31,12 @@ export const toVercelSources = (pattern: RoutePattern): string[] => {
   return [pattern.endsWith('/') ? pattern : `${pattern}/`];
 };
 
-export const buildVercelConfig = (input: { movedRoutes: RoutePattern[]; movedPage: string }) => ({
+export const buildVercelConfig = (input: {
+  movedRoutes: RoutePattern[];
+  movedPage: string;
+  /** Routes served by one page of the site bundle when no prerendered page exists (e.g. /c/<id>). */
+  fallbackPages?: Array<{ route: RoutePattern; page: string }>;
+}) => ({
   $schema: 'https://openapi.vercel.sh/vercel.json',
   // dist-site is already built: the project (linked from the repo root, so
   // Vercel detected Vite) must not run `vite build` on it.
@@ -42,9 +47,14 @@ export const buildVercelConfig = (input: { movedRoutes: RoutePattern[]; movedPag
   // /x/index.html is served at /x/; /x.html and /x/index.html redirect there.
   cleanUrls: true,
   trailingSlash: true,
-  rewrites: input.movedRoutes.flatMap((pattern) =>
-    toVercelSources(pattern).map((source): VercelRoute => ({ source, destination: input.movedPage })),
-  ),
+  rewrites: [
+    ...(input.fallbackPages ?? []).flatMap(({ route, page }) =>
+      toVercelSources(route).map((source): VercelRoute => ({ source, destination: page })),
+    ),
+    ...input.movedRoutes.flatMap((pattern) =>
+      toVercelSources(pattern).map((source): VercelRoute => ({ source, destination: input.movedPage })),
+    ),
+  ],
   headers: [
     {
       source: '/assets/(.*)',

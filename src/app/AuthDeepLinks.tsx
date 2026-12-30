@@ -7,6 +7,7 @@ import { handleAuthCallbackUrl } from '../auth/nativeAuth';
 import { readReturnTo } from '../auth/returnTo';
 import { merchDeepLinkPath, uploadDeepLinkPath } from '../lib/uploadQr';
 import { joinDeepLinkPath } from '../features/management/profileForm';
+import { parseShareUrl, shareAppPath } from '../shared/shareLinks';
 
 // Catches com.livespace.app://auth/callback links (Google/Apple sign-in,
 // email confirmation, password reset) whether they wake the app or start it.
@@ -21,13 +22,20 @@ const AuthDeepLinks: React.FC = () => {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
-    const navigate = (path: string, options?: { replace?: boolean }) => navigateRef.current(path, options);
+    const navigate = (path: string, options?: { replace?: boolean; state?: unknown }) => navigateRef.current(path, options);
 
     const handle = async (url: string | undefined) => {
       if (!url) return;
       const upload = uploadDeepLinkPath(url);
       if (upload) {
         navigate(upload);
+        return;
+      }
+      // A shared concert: https://<site>/c/<id>?de=… (App Links) or
+      // com.livespace.app://c/… (the landing's «Abrir en la app»).
+      const shared = parseShareUrl(url);
+      if (shared) {
+        navigate(shareAppPath(shared), { state: { shareVia: 'app_link' } });
         return;
       }
       const join = joinDeepLinkPath(url);

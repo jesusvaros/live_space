@@ -6,6 +6,7 @@ import com.getcapacitor.BridgeActivity;
 import com.livespace.app.gallery.GalleryScanPlugin;
 import com.livespace.app.media.LiveSpaceMediaPlugin;
 import com.livespace.app.ocr.TextScanPlugin;
+import com.livespace.app.referrer.InstallReferrerPlugin;
 import com.livespace.app.settings.AppSettingsPlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -16,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(LiveSpaceMediaPlugin.class);
     registerPlugin(TextScanPlugin.class);
     registerPlugin(AppSettingsPlugin.class);
+    registerPlugin(InstallReferrerPlugin.class);
     super.onCreate(savedInstanceState);
 
     getOnBackPressedDispatcher().addCallback(

@@ -20,6 +20,7 @@ import { PUBLIC_CITIES, publicPath } from '../seo/slug.js';
 import { buildVercelConfig, redirectStub } from '../seo/staticHosting.js';
 import { WEB_ANALYTICS_TAGS, withWebAnalytics } from '../seo/webAnalytics.js';
 import { fillLegalPlaceholders, legalBlocksToHtml, parseLegalMarkdown } from '../shared/legal/markdown.js';
+import { SHARE_PATH, buildAssetLinks, parseCertFingerprints } from '../shared/shareLinks.js';
 import { resolvePublicSiteUrl } from '../shared/siteUrl.js';
 
 // Prerenders the public website into dist-site/ after `npm run site:build`.
@@ -65,6 +66,10 @@ const venueLine = (venue: SeoVenue) =>
 
 type Page = {
   path: string;
+  /** Absolute https image for link previews (a concert's own poster). */
+  image?: string | null;
+  /** Kept out of search engines and of the sitemap. */
+  noindex?: boolean;
   // 'landing' pages mount the landing bundle; the rest are static HTML.
   kind?: 'static' | 'landing';
   title: string;
@@ -94,14 +99,16 @@ const fichaPhoto = (pagePath: string) => {
 const headTags = (page: Page) => {
   const canonical = `${SITE_URL}${page.path}`;
   return [
-    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
+    ...(page.noindex ? [] : [`<link rel="canonical" href="${escapeHtml(canonical)}" />`]),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="Live Space" />`,
     `<meta property="og:locale" content="es_ES" />`,
     `<meta property="og:title" content="${escapeHtml(page.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(page.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    ...(page.image ? [`<meta property="og:image" content="${escapeHtml(page.image)}" />`] : []),
+    `<meta name="twitter:card" content="${page.image ? 'summary_large_image' : 'summary'}" />`,
+    ...(page.noindex ? [`<meta name="robots" content="noindex" />`] : []),
     ...page.jsonLd.map((item) => `<script type="application/ld+json">${jsonForScript(item)}</script>`),
   ].join('\n    ');
 };
@@ -191,7 +198,7 @@ const fetchCatalogue = async () => {
   const { data: eventRows, error: eventsError } = await supabase
     .from('events')
     .select(
-      'id,name,description,starts_at,time_tbc,ends_at,ticket_url,price_tiers,is_free,status,venue_place_id,event_artists(artist_id,is_headliner)',
+      'id,name,description,starts_at,time_tbc,ends_at,ticket_url,price_tiers,is_free,status,image_url,poster_url,venue_place_id,event_artists(artist_id,is_headliner)',
     )
     .eq('status', 'published')
     .gte('starts_at', since)
@@ -212,7 +219,15 @@ const fetchCatalogue = async () => {
   const venues = new Map((venueRows || []).map((venue) => [venue.id as string, venue as SeoVenue & { status: string }]));
   const artists = new Map((artistRows || []).map((artist) => [artist.id as string, artist as SeoArtist]));
   const events: SeoEvent[] = [];
+  // The concert's own poster, for link previews: the original the venue or
+  // the band published (JPEG or PNG, which every chat app previews), else
+  // our mirrored copy. Never a fan photo.
+  const posters = new Map<string, string>();
   for (const row of eventRows || []) {
+    const poster = [row.image_url, row.poster_url].find(
+      (url): url is string => typeof url === 'string' && /^https:\/\//i.test(url.trim()),
+    );
+    if (poster) posters.set(row.id as string, poster.trim());
     const venue = venues.get(row.venue_place_id);
     if (!venue) continue;
     const links = (row.event_artists || []) as Array<{ artist_id: string; is_headliner: boolean }>;
@@ -226,11 +241,11 @@ const fetchCatalogue = async () => {
         .filter((artist): artist is SeoArtist => Boolean(artist)),
     });
   }
-  return { events, venues, artists };
+  return { events, venues, artists, posters };
 };
 
 const run = async () => {
-  const { events, venues } = await fetchCatalogue();
+  const { events, venues, posters } = await fetchCatalogue();
   const publishedVenues = [...venues.values()].filter((venue) => venue.status === 'published');
   const publishedVenueIds = new Set(publishedVenues.map((venue) => venue.id));
 
@@ -271,8 +286,28 @@ const run = async () => {
     const when = eventWhenText(event);
     const lowest = event.price_tiers.length > 0 ? Math.min(...event.price_tiers.map((tier) => tier.price)) : null;
     const price = event.is_free ? 'Gratis' : lowest !== null ? `Desde ${lowest} €` : null;
+    // /c/<id>: where a concert shared from the app lands (src/landing/pages/
+    // ShareLanding.tsx). Prerendered only for its link preview: poster, who
+    // plays, where and when. The page itself is the site bundle.
+    pages.push({
+      path: `${SHARE_PATH}/${event.id}/`,
+      kind: 'landing',
+      noindex: true,
+      image: posters.get(event.id),
+      title: `${event.name} en ${event.venue.name}`,
+      description: `${when} · ${event.venue.name}, ${event.venue.city}. Ábrelo en Live Space.`.slice(0, 300),
+      body: [
+        `<main>`,
+        `<h1>${escapeHtml(event.name)} en ${escapeHtml(event.venue.name)}</h1>`,
+        `<p><time datetime="${eventStartDate(event)}">${escapeHtml(when)}</time> · ${escapeHtml(event.venue.city)}</p>`,
+        `<p><a href="${pagePath}">Ver el concierto</a></p>`,
+        `</main>`,
+      ].join(''),
+      jsonLd: [],
+    });
     pages.push({
       path: pagePath,
+      image: posters.get(event.id),
       title: `${event.name} en ${event.venue.name} (${event.venue.city}) · ${when} · Live Space`,
       description: `${event.name} en ${event.venue.name}, ${event.venue.city}, el ${when}.${
         event.ticket_url ? ' Enlace a la venta oficial de entradas.' : ''
@@ -434,7 +469,7 @@ const run = async () => {
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       // The landing is the site bundle's own index.html, so it is listed but not prerendered.
       `  <url><loc>${escapeHtml(`${SITE_URL}/`)}</loc><lastmod>${lastmod}</lastmod></url>`,
-      ...pages.map((page) => `  <url><loc>${escapeHtml(`${SITE_URL}${page.path}`)}</loc><lastmod>${lastmod}</lastmod></url>`),
+      ...pages.filter((page) => !page.noindex).map((page) => `  <url><loc>${escapeHtml(`${SITE_URL}${page.path}`)}</loc><lastmod>${lastmod}</lastmod></url>`),
       '</urlset>',
       '',
     ].join('\n'),
@@ -468,11 +503,33 @@ const run = async () => {
       .replace(/<title>[\s\S]*?<\/title>/, '<title>Únete · Live Space</title>')
       .replace('</head>', '<meta name="robots" content="noindex" />\n  </head>'),
   );
+  // /c/<id> of a concert without a prerendered page (already past, or newer
+  // than this build): the same page with a generic preview. noindex.
+  writePage(
+    `${SHARE_PATH}/`,
+    landingTemplate
+      .replace(/<title>[\s\S]*?<\/title>/, '<title>Te han compartido un concierto · Live Space</title>')
+      .replace('</head>', '<meta name="robots" content="noindex" />\n  </head>'),
+  );
+  // Android App Links: /.well-known/assetlinks.json, only with the real
+  // fingerprint of the Play signing certificate (docs/runbooks.md). Without
+  // it the links still work through the web page.
+  const fingerprints = parseCertFingerprints(process.env.ANDROID_CERT_SHA256);
+  if (fingerprints.length > 0) {
+    mkdirSync(path.join(DIST, '.well-known'), { recursive: true });
+    writeFileSync(path.join(DIST, '.well-known', 'assetlinks.json'), `${JSON.stringify(buildAssetLinks(fingerprints), null, 2)}\n`);
+  } else {
+    console.warn('ANDROID_CERT_SHA256 not set: no assetlinks.json, shared links open the web page first.');
+  }
   for (const redirect of redirects) writePage(redirect.from, redirectStub(redirect.to, `${SITE_URL}${redirect.to}`));
   writePage(MOVED_PAGE, redirectStub('/', `${SITE_URL}/`, { noindex: true }));
   writeFileSync(
     path.join(DIST, 'vercel.json'),
-    `${JSON.stringify(buildVercelConfig({ movedRoutes: appRoutes, movedPage: `${MOVED_PAGE}index.html` }), null, 2)}\n`,
+    `${JSON.stringify(buildVercelConfig({
+      movedRoutes: appRoutes,
+      movedPage: `${MOVED_PAGE}index.html`,
+      fallbackPages: [{ route: `${SHARE_PATH}/*`, page: `${SHARE_PATH}/index.html` }],
+    }), null, 2)}\n`,
   );
   writeFileSync(
     path.join(DIST, '404.html'),
@@ -487,6 +544,7 @@ const run = async () => {
   console.log(
     JSON.stringify({
       pages: pages.length,
+      appLinks: fingerprints.length > 0,
       events: events.length,
       venues: publishedVenues.length,
       artists: artistsWithEvents.size,

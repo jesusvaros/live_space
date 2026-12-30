@@ -37,6 +37,10 @@ jobs:
       VITE_LEGAL_OWNER: ${{ vars.VITE_LEGAL_OWNER }}
       VITE_ANDROID_URL: ${{ vars.VITE_ANDROID_URL }}
       VITE_IOS_URL: ${{ vars.VITE_IOS_URL }}
+      # SHA-256 of the Play app signing certificate (public; Play Console →
+      # Integridad de la app). With it the build writes
+      # /.well-known/assetlinks.json and shared links open the app directly.
+      ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
 
     steps:
       - name: Check Vercel configuration

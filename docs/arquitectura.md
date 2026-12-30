@@ -51,6 +51,64 @@ fuentes van autoalojadas (paquetes `@fontsource`, subconjuntos latin y latin-ext
 declaradas en `src/index.css`) y `index.html` abre de antemano la conexión con
 Supabase y con el bucket público de R2.
 
+## Compartir un concierto
+
+De «Compartir» a caer en el concierto, pasando o no por la tienda:
+
+```text
+Compartir (useShare) ──► https://<web>/c/<id>?de=<usuario>[&m=<momento>]
+                              │
+        app instalada ────────┼──────── sin app
+              │                              │
+   App Links (https, verificado)      /c/<id> en la web (ShareLanding)
+   o «Abrir en la app» (intent://,          │ «Descargar en Google Play»
+   esquema com.livespace.app://c/…)         │ …details?id=…&referrer=c=<id>&de=<usuario>
+              │                              ▼
+   AuthDeepLinks ─► /event/<id>?de=…   primer arranque: Play Install Referrer
+              │                        (InstallReferrerPlugin) ─► /event/<id>?de=…
+              └──────────────┬───────────────┘
+                     ShareArrival: quita ?de= de la dirección y muestra
+                     «X te ha compartido este concierto» (Seguir / Ahora no)
+```
+
+- **Enlaces** (`src/shared/shareLinks.ts`, sin dependencias: lo usan la app, la
+  web y el prerender): construir y leer el enlace público, el esquema propio,
+  la URL `intent://` de Android, el `referrer=` de Google Play y
+  `assetlinks.json`. `de` solo admite un nombre de usuario (3–32 caracteres);
+  cualquier otra cosa se descarta al construir y al leer.
+- **Compartir** (`src/features/share/useShare.ts`, `systemShare.ts`): hoja del
+  sistema con `@capacitor/share` en la app y Web Share en el navegador; donde
+  no hay ninguna de las dos, `ShareSheet` (copiar y QR). El enlace sale siempre
+  con el dominio público (`publicAppBaseUrl`), nunca con el origen del WebView.
+- **Web** (`src/landing/pages/ShareLanding.tsx`, ruta `/c/:id` del bundle de la
+  web): lee el concierto y el perfil público con la clave anónima. El prerender
+  (`buildPublicSite.ts`) escribe `/c/<id>/index.html` por cada concierto
+  próximo con su vista previa (Open Graph: cartel original, quién toca, sala,
+  fecha) y `noindex`; un concierto sin página propia (ya pasado, o creado
+  después del último build) usa `/c/index.html` mediante un rewrite de
+  `vercel.json`, con vista previa genérica. Las fichas `/concierto/…` llevan
+  ahora también el cartel en `og:image`.
+- **App Links** (`AndroidManifest.xml`): filtro `autoVerify` para
+  `https://<host>/c/` y `/upload`; el host sale de `VITE_PUBLIC_SITE_URL` en
+  `android/app/build.gradle` (`appLinksHost`). Android solo lo da por bueno
+  cuando la web publica `/.well-known/assetlinks.json`, que el prerender
+  genera si existe la variable `ANDROID_CERT_SHA256` ([runbook](./runbooks.md#enlaces-compartidos-abrir-la-app-directamente-paso-humano)).
+  Hasta entonces el enlace abre la web y «Abrir en la app» hace el relevo.
+- **Instalación diferida** (`src/features/share/installReferrer.ts` y
+  `android/.../referrer/InstallReferrerPlugin.java`, librería
+  `com.android.installreferrer`): se lee una vez por instalación, solo si la
+  instalación tiene menos de 7 días, y `FirstRunGate` espera esa respuesta
+  (1,5 s como mucho) antes de decidir si enseña la bienvenida. Solo Android.
+- **Llegada** (`src/features/share/ShareArrival.tsx`, montado una vez en
+  `App.tsx`; `sharer.ts`, `arrivalStore.ts`): el perfil se busca con los
+  permisos de quien mira (RLS), así que un perfil privado no enseña hoja. En
+  el móvil (`localStorage`) quedan a quién se le enseñó ya la hoja
+  (`live_space.share.seen`), el «Seguir» pendiente de cuenta
+  (`live_space.share.pending_follow`, 24 h) y que el referrer ya se leyó.
+- **Analítica**: `share_created`, `share_opened`, `install_attributed` y
+  `follow_from_share` ([eventos](./analitica-app.md#eventos)), sin ids ni
+  nombres de usuario en las props.
+
 ## Dominios del backend
 
 | Dominio | Responsabilidad |
