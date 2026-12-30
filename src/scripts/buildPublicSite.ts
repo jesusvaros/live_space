@@ -22,6 +22,7 @@ import { WEB_ANALYTICS_TAGS, withWebAnalytics } from '../seo/webAnalytics.js';
 import { fillLegalPlaceholders, legalBlocksToHtml, parseLegalMarkdown } from '../shared/legal/markdown.js';
 import { SHARE_PATH, buildAssetLinks, parseCertFingerprints } from '../shared/shareLinks.js';
 import { resolvePublicSiteUrl } from '../shared/siteUrl.js';
+import { fetchAllPages } from '../utils/fetchAllPages.js';
 
 // Prerenders the public website into dist-site/ after `npm run site:build`.
 // The site has no app: concert, venue, artist and city pages are plain static
@@ -193,37 +194,59 @@ const renderPage = (page: Page) =>
       : staticShell(page.title, page.description, headTags(page), page.body, fichaPhoto(page.path)),
   );
 
+// How long a concert that has already played keeps its own /c/<id> preview.
+const RECENT_DAYS = 7;
+
 const fetchCatalogue = async () => {
-  const since = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
-  const { data: eventRows, error: eventsError } = await supabase
-    .from('events')
-    .select(
-      'id,name,description,starts_at,time_tbc,ends_at,ticket_url,price_tiers,is_free,status,image_url,poster_url,venue_place_id,event_artists(artist_id,is_headliner)',
-    )
-    .eq('status', 'published')
-    .gte('starts_at', since)
-    .order('starts_at', { ascending: true });
-  if (eventsError) throw eventsError;
+  // Every query is paged (fetchAllPages): one request stops at 1000 rows.
+  // The agenda starts 6 hours back; concerts of the last RECENT_DAYS days are
+  // read too, only to keep the link preview of their /c/<id> page.
+  const upcomingSince = Date.now() - 6 * 60 * 60 * 1000;
+  const since = new Date(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const eventRows = await fetchAllPages((from, to) =>
+    supabase
+      .from('events')
+      .select(
+        'id,name,description,starts_at,time_tbc,ends_at,ticket_url,price_tiers,is_free,status,image_url,poster_url,venue_place_id,event_artists(artist_id,is_headliner)',
+      )
+      .eq('status', 'published')
+      .gte('starts_at', since)
+      .order('starts_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  const { data: venueRows, error: venuesError } = await supabase
-    .from('venue_places')
-    .select('id,name,city,address,postal_code,latitude,longitude,website_url,status');
-  if (venuesError) throw venuesError;
+  const venueRows = await fetchAllPages((from, to) =>
+    supabase
+      .from('venue_places')
+      .select('id,name,city,address,postal_code,latitude,longitude,website_url,status')
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  const { data: artistRows, error: artistsError } = await supabase
-    .from('artists')
-    .select('id,name,genres')
-    .eq('status', 'published');
-  if (artistsError) throw artistsError;
+  const artistRows = await fetchAllPages((from, to) =>
+    supabase
+      .from('artists')
+      .select('id,name,genres')
+      .eq('status', 'published')
+      .order('id', { ascending: true })
+      .range(from, to),
+  );
 
-  const venues = new Map((venueRows || []).map((venue) => [venue.id as string, venue as SeoVenue & { status: string }]));
-  const artists = new Map((artistRows || []).map((artist) => [artist.id as string, artist as SeoArtist]));
+  const venues = new Map(venueRows.map((venue) => [venue.id as string, venue as SeoVenue & { status: string }]));
+  const artists = new Map(artistRows.map((artist) => [artist.id as string, artist as SeoArtist]));
   const events: SeoEvent[] = [];
+  // Already played, within RECENT_DAYS: no ficha and no listing, only /c/<id>.
+  const recentEvents: SeoEvent[] = [];
+  // A row that moves between two pages while we read comes back twice.
+  const seen = new Set<string>();
   // The concert's own poster, for link previews: the original the venue or
   // the band published (JPEG or PNG, which every chat app previews), else
   // our mirrored copy. Never a fan photo.
   const posters = new Map<string, string>();
-  for (const row of eventRows || []) {
+  for (const row of eventRows) {
+    if (seen.has(row.id as string)) continue;
+    seen.add(row.id as string);
     const poster = [row.image_url, row.poster_url].find(
       (url): url is string => typeof url === 'string' && /^https:\/\//i.test(url.trim()),
     );
@@ -231,7 +254,7 @@ const fetchCatalogue = async () => {
     const venue = venues.get(row.venue_place_id);
     if (!venue) continue;
     const links = (row.event_artists || []) as Array<{ artist_id: string; is_headliner: boolean }>;
-    events.push({
+    (Date.parse(String(row.starts_at)) >= upcomingSince ? events : recentEvents).push({
       ...(row as Omit<SeoEvent, 'venue' | 'artists'>),
       price_tiers: Array.isArray(row.price_tiers) ? row.price_tiers : [],
       venue,
@@ -241,11 +264,11 @@ const fetchCatalogue = async () => {
         .filter((artist): artist is SeoArtist => Boolean(artist)),
     });
   }
-  return { events, venues, artists, posters };
+  return { events, recentEvents, venues, artists, posters };
 };
 
 const run = async () => {
-  const { events, venues, posters } = await fetchCatalogue();
+  const { events, recentEvents, venues, posters } = await fetchCatalogue();
   const publishedVenues = [...venues.values()].filter((venue) => venue.status === 'published');
   const publishedVenueIds = new Set(publishedVenues.map((venue) => venue.id));
 
@@ -274,6 +297,31 @@ const run = async () => {
   // Legacy UUID URLs (old web app) → their static page.
   const redirects: Array<{ from: string; to: string }> = [];
 
+  // /c/<id>: where a concert shared from the app lands (src/landing/pages/
+  // ShareLanding.tsx). Prerendered only for its link preview: poster, who
+  // plays, where and when. The page itself is the site bundle. A concert
+  // that has already played has no ficha to link to.
+  const sharePage = (event: SeoEvent, fichaPath?: string): Page => {
+    const when = eventWhenText(event);
+    return {
+      path: `${SHARE_PATH}/${event.id}/`,
+      kind: 'landing',
+      noindex: true,
+      image: posters.get(event.id),
+      title: `${event.name} en ${event.venue.name}`,
+      description: `${when} · ${event.venue.name}, ${event.venue.city}. Ábrelo en Live Space.`.slice(0, 300),
+      body: [
+        `<main>`,
+        `<h1>${escapeHtml(event.name)} en ${escapeHtml(event.venue.name)}</h1>`,
+        `<p><time datetime="${eventStartDate(event)}">${escapeHtml(when)}</time> · ${escapeHtml(event.venue.city)}</p>`,
+        fichaPath ? `<p><a href="${fichaPath}">Ver el concierto</a></p>` : '',
+        `</main>`,
+      ].join(''),
+      jsonLd: [],
+    };
+  };
+  for (const event of recentEvents) pages.push(sharePage(event));
+
   for (const event of events) {
     const pagePath = eventPath(event);
     const venueHref = venuePath(event.venue);
@@ -286,25 +334,7 @@ const run = async () => {
     const when = eventWhenText(event);
     const lowest = event.price_tiers.length > 0 ? Math.min(...event.price_tiers.map((tier) => tier.price)) : null;
     const price = event.is_free ? 'Gratis' : lowest !== null ? `Desde ${lowest} €` : null;
-    // /c/<id>: where a concert shared from the app lands (src/landing/pages/
-    // ShareLanding.tsx). Prerendered only for its link preview: poster, who
-    // plays, where and when. The page itself is the site bundle.
-    pages.push({
-      path: `${SHARE_PATH}/${event.id}/`,
-      kind: 'landing',
-      noindex: true,
-      image: posters.get(event.id),
-      title: `${event.name} en ${event.venue.name}`,
-      description: `${when} · ${event.venue.name}, ${event.venue.city}. Ábrelo en Live Space.`.slice(0, 300),
-      body: [
-        `<main>`,
-        `<h1>${escapeHtml(event.name)} en ${escapeHtml(event.venue.name)}</h1>`,
-        `<p><time datetime="${eventStartDate(event)}">${escapeHtml(when)}</time> · ${escapeHtml(event.venue.city)}</p>`,
-        `<p><a href="${pagePath}">Ver el concierto</a></p>`,
-        `</main>`,
-      ].join(''),
-      jsonLd: [],
-    });
+    pages.push(sharePage(event, pagePath));
     pages.push({
       path: pagePath,
       image: posters.get(event.id),
@@ -503,8 +533,8 @@ const run = async () => {
       .replace(/<title>[\s\S]*?<\/title>/, '<title>Únete · Live Space</title>')
       .replace('</head>', '<meta name="robots" content="noindex" />\n  </head>'),
   );
-  // /c/<id> of a concert without a prerendered page (already past, or newer
-  // than this build): the same page with a generic preview. noindex.
+  // /c/<id> of a concert without a prerendered page (played more than
+  // RECENT_DAYS days ago, or newer than this build): the same page with a generic preview. noindex.
   writePage(
     `${SHARE_PATH}/`,
     landingTemplate
@@ -546,6 +576,7 @@ const run = async () => {
       pages: pages.length,
       appLinks: fingerprints.length > 0,
       events: events.length,
+      recentEvents: recentEvents.length,
       venues: publishedVenues.length,
       artists: artistsWithEvents.size,
       redirects: redirects.length,
