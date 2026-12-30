@@ -14,10 +14,10 @@ vi.mock('../../lib/supabase', () => ({ supabase: { from: () => ({ insert: mocks.
 import { SuggestConcertSheet } from './SuggestConcert';
 import { suggestErrorToResult } from './suggestEventLink';
 
-const renderSheet = () =>
+const renderSheet = (hint?: string) =>
   render(
     <MemoryRouter initialEntries={['/tabs/discover']}>
-      <SuggestConcertSheet isOpen onOpen={() => undefined} onClose={() => undefined} />
+      <SuggestConcertSheet isOpen hint={hint} onOpen={() => undefined} onClose={() => undefined} />
     </MemoryRouter>,
   );
 
@@ -46,6 +46,15 @@ describe('SuggestConcertSheet', () => {
     expect(await screen.findByText(/Gracias\. Lo buscaremos en el próximo repaso de conciertos y te avisamos\./)).toBeInTheDocument();
     expect(mocks.insert).toHaveBeenCalledWith({ url: 'https://dice.fm/event/abc', note: null });
     expect(screen.queryByPlaceholderText(/segundo pase/)).toBeNull();
+  });
+
+  it('opened from a search without results: says what was searched and sends it as the note', async () => {
+    renderSheet('  rosalía   madrid ');
+    expect(screen.getByText('«rosalía madrid»')).toBeInTheDocument();
+    typeLink('https://dice.fm/event/abc');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText(/Gracias\./);
+    expect(mocks.insert).toHaveBeenCalledWith({ url: 'https://dice.fm/event/abc', note: 'Buscaba: rosalía madrid' });
   });
 
   it('rejects something that is not an http(s) link', async () => {

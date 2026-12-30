@@ -84,7 +84,7 @@ La función:
    `20261110080200`), los links de conciertos que envió
    (`event_link_suggestions`; migración `20261112000200`; los conciertos
    importados se quedan) y, por último, `auth.users`; el resto cae en cascada desde
-   `profiles`/`subjects` (likes, follows en ambos sentidos, guardados, asistencia,
+   `profiles`/`subjects` (salas y artistas que pidió por nombre, `name_suggestions`; likes, follows en ambos sentidos, guardados, asistencia,
    bloqueos, reportes que envió, etiquetas de sala, ocultos del mapa, reservas) o
    queda a `null` (`created_by`, `reviewed_by`, `merch_orders.buyer_id`).
    `moderation_actions.actor_id` pasa a admitir `null` con `ON DELETE SET NULL`:
@@ -101,7 +101,7 @@ esperan. Solo acepta claves `v/<aaaa>/<mm>/<uuid>.<ext>` en R2, reintenta hasta 
 veces y nunca registra a quién pertenecía el archivo.
 
 Prueba local: `supabase/tests/delete_my_account.sql`,
-`supabase/tests/event_link_suggestions.sql` y `supabase/tests/analytics.sql`
+`supabase/tests/event_link_suggestions.sql`, `supabase/tests/name_suggestions.sql` y `supabase/tests/analytics.sql`
 contra una base desechable con todas las migraciones (instrucciones en el propio
 archivo).
 

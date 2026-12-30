@@ -69,3 +69,44 @@ export const useSearch = (query: string, kind: SearchKind | null) => {
     retry,
   };
 };
+
+/** How many «Quizá quisiste decir» rows. */
+export const NEAR_MATCH_LIMIT = 3;
+
+/**
+ * A kind's tab came back empty: what «Todo» finds for the same text in the
+ * other kinds, best first («Quizá quisiste decir»). It is the request «Todo»
+ * makes, so coming from that tab it is answered from memory; nothing is asked
+ * while `enabled` is false.
+ */
+export const useNearMatches = (query: string, kind: SearchKind | null, enabled: boolean): SearchHit[] => {
+  const clean = cleanSearchQuery(query);
+  const wanted = enabled && kind !== null && clean.length >= MIN_SEARCH_LENGTH;
+  const [found, setFound] = useState<{ query: string; hits: SearchHit[] } | null>(null);
+
+  useEffect(() => {
+    if (!wanted) return;
+    let current = true;
+    searchAll(query, null)
+      .then(hits => {
+        if (current) setFound({ query: clean, hits });
+      })
+      // No network: the empty state simply has no near matches.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+    // `query` only changes what is sent when `clean` changes.
+  }, [wanted, clean]);
+
+  return useMemo(
+    () =>
+      wanted && found?.query === clean
+        ? found.hits
+            .filter(hit => hit.kind !== kind)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, NEAR_MATCH_LIMIT)
+        : [],
+    [wanted, found, clean, kind],
+  );
+};

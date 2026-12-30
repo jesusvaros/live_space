@@ -9,7 +9,7 @@ vi.mock('../services/discoverSearch.service', async importOriginal => ({
 }));
 
 import type { SearchHit, SearchKind } from '../services/discoverSearch.service';
-import { useSearch } from './useSearch';
+import { useNearMatches, useSearch } from './useSearch';
 
 const hit = (kind: SearchKind, id: string): SearchHit => ({
   kind,
@@ -113,5 +113,47 @@ describe('useSearch', () => {
     act(() => result.current.retry());
     await waitFor(() => expect(result.current.hits.map(item => item.id)).toEqual(['v']));
     expect(result.current.failed).toBe(false);
+  });
+});
+
+describe('useNearMatches', () => {
+  // (Braces: a function returned from beforeEach is run as its teardown.)
+  beforeEach(() => {
+    mocks.searchAll.mockReset();
+  });
+  afterEach(cleanup);
+
+  type NearProps = { query: string; kind: SearchKind | null; enabled: boolean };
+  const renderNear = (initial: NearProps) =>
+    renderHook(({ query, kind, enabled }: NearProps) => useNearMatches(query, kind, enabled), { initialProps: initial });
+
+  it('asks «Todo» only once the kind came back empty, and leaves that kind out', async () => {
+    mocks.searchAll.mockResolvedValue([
+      { ...hit('artist', 'a1'), score: 30 },
+      { ...hit('venue', 'v1'), score: 40 },
+      { ...hit('event', 'e1'), score: 35 },
+      { ...hit('event', 'e2'), score: 20 },
+      { ...hit('profile', 'p1'), score: 10 },
+    ]);
+    const { result, rerender } = renderNear({ query: 'rosa', kind: 'artist', enabled: false });
+    expect(mocks.searchAll).not.toHaveBeenCalled();
+    expect(result.current).toEqual([]);
+
+    rerender({ query: 'rosa', kind: 'artist', enabled: true });
+    await waitFor(() => expect(result.current.map(item => item.id)).toEqual(['v1', 'e1', 'e2']));
+    expect(mocks.searchAll).toHaveBeenCalledTimes(1);
+    expect(mocks.searchAll).toHaveBeenCalledWith('rosa', null);
+  });
+
+  it('«Todo» has nothing to add to itself, and a failure is just no matches', async () => {
+    mocks.searchAll.mockRejectedValue(new Error('sin red'));
+    const all = renderNear({ query: 'rosa', kind: null, enabled: true });
+    expect(mocks.searchAll).not.toHaveBeenCalled();
+    expect(all.result.current).toEqual([]);
+
+    const venues = renderNear({ query: 'rosa', kind: 'venue', enabled: true });
+    await waitFor(() => expect(mocks.searchAll).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(venues.result.current).toEqual([]);
   });
 });
