@@ -6,6 +6,7 @@ import CoverImage from '../../components/ui/CoverImage';
 import GeneratedPoster from '../../components/ui/GeneratedPoster';
 import { eventCoverSources, safeImageUrl, uniqueImageUrls } from '../../lib/eventCover';
 import PosterViewer from './PosterViewer';
+import Skeleton, { SkeletonRegion } from '../../components/ui/Skeleton';
 import type { Artist, Event, VenuePlace } from '../../lib/types';
 
 // The top of the concert page: the poster with the date, the headliner and
@@ -20,7 +21,8 @@ type EventHeroProps = {
   kicker: string | null;
   artists: Artist[];
   venue: VenuePlace | null;
-  festival: { id: string; name: string } | null;
+  /** Undefined: the concert is part of one, not read yet (its place is held). */
+  festival: { id: string; name: string } | null | undefined;
   isFollowing: (subjectId: string) => boolean;
 };
 
@@ -63,7 +65,7 @@ const EventHero: React.FC<EventHeroProps> = ({ event, title, tourName, kicker, a
         </div>
       </section>
 
-      {festival || venue || artists.length ? (
+      {festival !== null || venue || artists.length ? (
         <div className="flex flex-col gap-3 px-4 pt-3.5">
           {festival ? (
             <button
@@ -77,6 +79,10 @@ const EventHero: React.FC<EventHeroProps> = ({ event, title, tourName, kicker, a
                 <span className="block truncate font-display text-[15px] font-bold text-app-ink">{festival.name}</span>
               </span>
             </button>
+          ) : festival === undefined ? (
+            <SkeletonRegion label="Cargando el festival">
+              <Skeleton className="h-[52px] w-full rounded-2xl" />
+            </SkeletonRegion>
           ) : null}
           {venue || artists.length ? (
             <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1 pt-1 [scrollbar-width:none]">

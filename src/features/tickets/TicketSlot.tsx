@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { IconCamera, IconDocument, IconImage, IconLock, IconPlus, IconTicket, IconTrash } from '../../components/icons';
 import { Modal } from '../../components/ui/AppPrimitives';
+import Skeleton, { SkeletonRegion } from '../../components/ui/Skeleton';
 import { useAuth } from '../../contexts/AuthContext';
 import { ticketsService, type TicketFile } from '../../services/tickets.service';
 import { isTicketFileOk, TICKET_FILE_ERROR } from './ticketFile';
@@ -175,9 +176,19 @@ export const TicketSourceSheet: React.FC<{
   </Modal>
 );
 
+// The tickets listed this session, per person and concert: going back into a
+// concert shows the stub as it was while the list is read again.
+const listed = new Map<string, TicketFile[]>();
+const listKey = (userId: string, eventId: string) => `${userId}:${eventId}`;
+
 const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className = '' }) => {
   const { user } = useAuth();
-  const [files, setFiles] = useState<TicketFile[] | null>(null);
+  const userId = user?.id ?? null;
+  const [files, setShownFiles] = useState<TicketFile[] | null>(() => (userId ? listed.get(listKey(userId, eventId)) ?? null : null));
+  const setFiles = (next: TicketFile[]) => {
+    if (userId) listed.set(listKey(userId, eventId), next);
+    setShownFiles(next);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -190,13 +201,23 @@ const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className =
     ticketsService
       .list(user.id, eventId)
       .then(list => live && setFiles(list))
-      .catch(() => live && setFiles([]));
+      // Offline: what was listed before stays.
+      .catch(() => live && setShownFiles(current => current ?? []));
     return () => {
       live = false;
     };
   }, [eventId, user]);
 
-  if (!user || files === null) return null;
+  if (!user) return null;
+  // Not listed yet: the stub's place (it has the same height with or without
+  // a ticket), so nothing below moves when the list arrives.
+  if (files === null) {
+    return (
+      <SkeletonRegion label="Cargando tu entrada" className={className}>
+        <Skeleton className="h-14 w-full rounded-2xl" />
+      </SkeletonRegion>
+    );
+  }
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -208,7 +229,7 @@ const TicketSlot: React.FC<TicketSlotProps> = ({ eventId, eventName, className =
     setError(null);
     try {
       const saved = await ticketsService.upload(user.id, eventId, file);
-      setFiles(current => [...(current || []), saved]);
+      setFiles([...(listed.get(listKey(user.id, eventId)) || files || []), saved]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se ha podido guardar la entrada.');
     } finally {

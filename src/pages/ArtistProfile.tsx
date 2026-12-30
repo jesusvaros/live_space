@@ -64,7 +64,7 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
   const id = artistId || routeId;
   const navigate = useNavigate();
   const { managedEntities, activeWorkspace } = useWorkspace();
-  const { canFollow, isFollowing, isToggling, toggleFollowSubject } = useFollowedSubjects();
+  const { canFollow, followsKnown, isFollowing, isToggling, toggleFollowSubject } = useFollowedSubjects();
   const contentRef = useRef<HTMLElement | null>(null);
   // Pull down from the top: the page loads again (what is shown stays until it answers).
   const [reloadTick, setReloadTick] = useState(0);
@@ -375,6 +375,7 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
             externalLinks={externalLinks}
             immersive
             isFollowing={artist.subject_id ? isFollowing(artist.subject_id) : false}
+            followPending={!followsKnown}
             followLoading={artist.subject_id ? isToggling(artist.subject_id) : false}
             onToggleFollow={handleToggleFollow}
             onEdit={() => navigate('/tabs/profile?edit=artist')}

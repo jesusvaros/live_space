@@ -53,7 +53,9 @@ describe('mapEventPage', () => {
 
   it('leaves personal fields empty for an anonymous viewer', () => {
     const page = mapEventPage({ setlist: [], schedule: null, can_manage: false, my_save: null, my_attendance: null, moment_count: 0 });
-    expect(page).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: 0, friends: [] });
+    expect(page).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, engagementKnown: false, momentCount: 0, friends: [] });
+    // Signed in, the answer is theirs even when it is «no».
+    expect(mapEventPage({ my_save: false, my_attendance: null })).toMatchObject({ saved: false, attendance: null, engagementKnown: true });
   });
 
   it('carries the people you follow who are going, with what the list needs', () => {
@@ -71,7 +73,7 @@ describe('mapEventPage', () => {
   });
 
   it('survives an empty or odd payload', () => {
-    expect(mapEventPage(null)).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, momentCount: null, friends: [] });
+    expect(mapEventPage(null)).toEqual({ setlist: [], schedule: null, canManage: false, saved: null, attendance: null, engagementKnown: false, momentCount: null, friends: [] });
     expect(mapEventPage({ my_attendance: 'maybe' }).attendance).toBeNull();
   });
 });

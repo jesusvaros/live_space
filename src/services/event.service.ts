@@ -3,6 +3,7 @@ import { PostWithSetlist, EventSetlistEntry } from '../lib/types';
 import { setlistService } from './setlist.service';
 import { eventManagementService, mapSchedule, type EventSchedule } from './eventManagement.service';
 import { mapFriends, type Friend } from './friends.service';
+import { isTransientNetworkError } from '../lib/networkErrors';
 
 /** What a concert page reads besides its card and its moments (get_event_page). */
 export type EventPage = {
@@ -12,6 +13,12 @@ export type EventPage = {
   /** Null for an anonymous viewer. */
   saved: boolean | null;
   attendance: 'going' | 'attended' | null;
+  /**
+   * `saved` and `attendance` are the signed-in viewer's real answer. False
+   * for an anonymous viewer and when they could not be read (the page then
+   * keeps what it knew instead of showing «not going»).
+   */
+  engagementKnown: boolean;
   momentCount: number | null;
   /** The people you follow who are going (or went). Empty signed out. */
   friends: Friend[];
@@ -48,6 +55,7 @@ export const mapEventPage = (raw: unknown): EventPage => {
     schedule: mapSchedule(page.schedule as Record<string, unknown> | null),
     canManage: page.can_manage === true,
     saved: typeof page.my_save === 'boolean' ? page.my_save : null,
+    engagementKnown: typeof page.my_save === 'boolean',
     attendance: typeof page.my_attendance === 'string' && ATTENDANCE.has(page.my_attendance)
       ? (page.my_attendance as 'going' | 'attended')
       : null,
@@ -76,6 +84,7 @@ const legacyEventPage = async (eventId: string, userId: string | null): Promise<
     canManage,
     saved: userId ? Boolean(saves?.data && saves.data.length > 0) : null,
     attendance: (attendance?.data?.[0]?.status as 'going' | 'attended' | undefined) ?? null,
+    engagementKnown: Boolean(userId && saves && attendance && !saves.error && !attendance.error),
     momentCount: null,
     friends: [],
   };
@@ -120,6 +129,10 @@ export const eventService = {
     // One call for everyone, signed in or not (migration 20261230170000 made
     // it answer anonymous visitors); the separate reads only if it fails.
     const { data, error } = await supabase.rpc('get_event_page', { p_event_id: eventId });
+    // Offline or the server down: no answer at all, so what the page already
+    // shows stays (the separate reads would fail the same way and come back
+    // empty, as if the concert had no setlist and nobody were going).
+    if (error && isTransientNetworkError(error)) throw error;
     if (error) return legacyEventPage(eventId, userId);
     return mapEventPage(data);
   },

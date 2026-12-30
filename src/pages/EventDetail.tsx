@@ -3,9 +3,8 @@ import { DetailSkeleton, Modal } from '../components/ui/AppPrimitives';
 import { Skeleton, SkeletonRegion } from '../components/ui/Skeleton';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { Event, Profile, VenuePlace, EventSetlistEntry, Artist } from '../lib/types';
-import { eventService } from '../services/event.service';
-import { useAuth } from '../contexts/AuthContext';
+import { Event, Profile, VenuePlace, Artist } from '../lib/types';
+import { useAuth, useViewerPending } from '../contexts/AuthContext';
 import AppShell from '../components/AppShell';
 import { NAV_CLEARANCE } from '../components/BottomNav';
 import ShareSheet from '../components/ShareSheet';
@@ -21,25 +20,23 @@ import { useEventUploads } from '../media/useUploadQueue';
 import { enableMomentNudges } from '../features/moments/momentNudge';
 import { useFollowedSubjects } from '../hooks/useFollowedSubjects';
 import { EventStatsCard, VenueFeedbackPrompt } from '../features/community';
-import { festivalService } from '../services/festival.service';
 import EventMerchSection from '../features/merch/EventMerchSection';
 import TicketSlot from '../features/tickets/TicketSlot';
 import { ticketLink, ticketLinkLabel } from '../features/tickets/ticketLink';
 import FriendsProof from '../features/friends/FriendsProof';
 import { attendanceProofKind } from '../features/friends/socialProof';
-import type { Friend } from '../services/friends.service';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
 import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
-import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
+import { scheduleState } from '../services/eventManagement.service';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
 import {
   attendanceStoreVersion,
-  attendanceVersion,
-  isFreshAttendanceRead,
   localAttendance,
   setAttendance,
   subscribeAttendance,
 } from '../features/events/attendanceSync';
+import { useEventPageData } from '../features/events/useEventPageData';
+import { rememberEngagement } from '../features/events/eventPageCache';
 import EventUploadButton from '../features/events/EventUploadButton';
 import { useEventUploadBar } from '../features/events/useEventUploadBar';
 import ConcertReel, { type ReelSeek } from '../features/moments/ConcertReel';
@@ -119,15 +116,22 @@ const EventDetail: React.FC = () => {
   const openPhotos = Boolean((location.state as { openPhotos?: boolean } | null)?.openPhotos);
   const id = useRouteEntityId() || '';
   const { user } = useAuth();
+  const viewerId = user?.id ?? null;
+  // A stored session still being confirmed: whose «Voy» to show is not known
+  // yet (it is not an anonymous visit).
+  const viewerPending = useViewerPending();
   // This concert's uploads show in its bottom button, not in the top pill.
   const eventUploads = useEventUploads(id);
   const uploadBar = useEventUploadBar(id, user?.id ?? null);
   const { isFollowing } = useFollowedSubjects();
   const [event, setEvent] = useState<EventDetailData | null>(() => readCache<EventDetailData>(eventCacheKey(id)) ?? null);
-  const [festival, setFestival] = useState<{ id: string; name: string } | null>(null);
   const [loading, setLoading] = useState(() => !readCache(eventCacheKey(id)));
   const [error, setError] = useState('');
-  const [setlist, setSetlist] = useState<EventSetlistEntry[]>([]);
+  // Setlist, cancelled / postponed state, whether this viewer manages it, the
+  // friends who are going, its festival and merch and the viewer's own save /
+  // «Voy»: as the page was left last time, refreshed behind (useEventPageData).
+  const pageData = useEventPageData({ eventId: id, viewerId, viewerPending, festivalId: event ? event.festival_id ?? null : undefined });
+  const { setlist, schedule, canManage, friends, festival } = pageData;
   const [seekRequest, setSeekRequest] = useState<ReelSeek>(null);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   // The system share sheet with the public link (signed with your @username).
@@ -136,23 +140,26 @@ const EventDetail: React.FC = () => {
   const [setlistOpen, setSetlistOpen] = useState(false);
   // What the reel shows; only offered when the concert has videos and photos.
   const [reelFilter, setReelFilter] = useState<ReelFilter>('all');
-  const [followed, setFollowed] = useState(false);
-  const [followLoading, setFollowLoading] = useState(false);
-  // The server's answer; a tap on this device (attendanceSync) shows over it.
-  const [attendanceStatus, setAttendanceStatus] = useState<'going' | 'attended' | null>(() => localAttendance(id)?.status ?? null);
+  // A save being written: a second tap waits for it.
+  const savingRef = useRef(false);
+  // What the device knows of their «Voy» (undefined: nothing yet); a tap on
+  // this device (attendanceSync) shows over it.
   const attendanceTick = useSyncExternalStore(subscribeAttendance, attendanceStoreVersion);
   const localStatus = useMemo(() => localAttendance(id), [id, attendanceTick]);
-  const shownAttendance = localStatus ? localStatus.status : attendanceStatus;
+  const knownAttendance = localStatus ? localStatus.status : pageData.attendance;
   // Kept in step, so nothing jumps back once the local answer stops winning.
+  const { setEngagement } = pageData;
   useEffect(() => {
-    if (localStatus) setAttendanceStatus(localStatus.status);
-  }, [localStatus]);
+    if (localStatus) setEngagement({ attendance: localStatus.status });
+  }, [localStatus, setEngagement]);
+  // Signed in and nothing knows yet whether they go: the bar holds its place
+  // with a neutral shape. Never «Voy» off first and then on.
+  const hasViewer = Boolean(viewerId) || viewerPending;
+  const attendancePending = hasViewer && knownAttendance === undefined && !pageData.engagementSettled;
+  const savePending = hasViewer && pageData.saved === undefined && !pageData.engagementSettled;
+  const shownAttendance = knownAttendance ?? null;
+  const followed = pageData.saved === true;
   const [engagementError, setEngagementError] = useState('');
-  // Cancelled / postponed by a manager, and whether this viewer manages it (QR).
-  const [schedule, setSchedule] = useState<EventSchedule | null>(null);
-  const [canManage, setCanManage] = useState(false);
-  // The people you follow who are going or went (get_event_page; empty signed out).
-  const [friends, setFriends] = useState<Friend[]>([]);
   // Re-render once a minute: the «Subir» countdown and before/after-the-concert state.
   const [, setMinuteTick] = useState(0);
   useEffect(() => {
@@ -181,7 +188,7 @@ const EventDetail: React.FC = () => {
   }, [resumeTick]);
   const pull = usePullToRefresh(contentRef, () => {
     return Promise.all([
-      loadPage(false),
+      pageData.reload(false),
       loadNewPosts(),
       fetchEventCardById(id)
         .then(data => {
@@ -203,39 +210,6 @@ const EventDetail: React.FC = () => {
   useFirstContent('concert', Boolean(event));
   const currentIdRef = useRef(id);
   currentIdRef.current = id;
-
-  // Setlist, cancelled / postponed state, whether this viewer manages it and
-  // their save / «Voy»: one call (get_event_page) next to the concert card.
-  // A refresh leaves the save / «Voy» alone so a tap in flight is not undone,
-  // and a «Voy» read before the last tap never replaces it.
-  const viewerId = user?.id ?? null;
-  const loadPage = (withEngagement: boolean) => {
-    const requestedId = id;
-    const attendanceRead = attendanceVersion(requestedId);
-    return eventService
-      .getEventPage(id, viewerId)
-      .then(page => {
-        if (currentIdRef.current !== requestedId) return;
-        setSetlist(page.setlist);
-        setSchedule(page.schedule);
-        setCanManage(page.canManage);
-        setFriends(page.friends);
-        if (withEngagement) {
-          setFollowed(page.saved === true);
-          if (isFreshAttendanceRead(requestedId, attendanceRead)) setAttendanceStatus(page.attendance);
-        }
-      })
-      .catch(() => undefined);
-  };
-
-  useEffect(() => {
-    setSchedule(null);
-    setCanManage(false);
-    setFriends([]);
-    setFollowed(false);
-    setAttendanceStatus(localAttendance(id)?.status ?? null);
-    if (id) void loadPage(true);
-  }, [id, viewerId]);
 
   const loadEvent = async () => {
     // A concert listed on the previous screen paints at once; the fetch below
@@ -267,23 +241,7 @@ const EventDetail: React.FC = () => {
     }
   };
 
-  // A festival set links back to its festival.
   useEffect(() => {
-    if (!event?.festival_id) {
-      setFestival(null);
-      return undefined;
-    }
-    let cancelled = false;
-    festivalService.forEvent(event.id).then(next => {
-      if (!cancelled) setFestival(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [event?.id, event?.festival_id]);
-
-  useEffect(() => {
-    setSetlist([]);
     setSeekRequest(null);
     loadEvent();
     // Where the page opens (top for another concert, where it was left on
@@ -366,6 +324,8 @@ const EventDetail: React.FC = () => {
     return () => observer.disconnect();
   }, []);
 
+  // The stage is drawn once the page under the poster is known (see bodyReady).
+  const stageMounted = pageData.ready && !momentsLoading;
   // Plays only while most of the stage is on screen.
   useEffect(() => {
     const scroller = contentRef.current;
@@ -386,7 +346,7 @@ const EventDetail: React.FC = () => {
     );
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [hasStage, event?.id, loading]);
+  }, [hasStage, event?.id, loading, stageMounted]);
 
   // …and while the app is in front.
   useEffect(() => {
@@ -438,37 +398,41 @@ const EventDetail: React.FC = () => {
     navigate(`/tabs/upload?${params.toString()}`);
   };
 
+  // Shown at the tap, written behind; a failed write puts it back.
   const toggleFollow = async () => {
-    if (!user || !event) return;
+    if (!user || !event || savingRef.current) return;
+    const eventId = event.id;
+    const next = !followed;
     setEngagementError('');
-    setFollowLoading(true);
+    savingRef.current = true;
+    setEngagement({ saved: next });
     try {
-      if (followed) {
-        const { error: deleteError } = await supabase
-          .from('event_saves')
-          .delete()
-          .eq('event_id', event.id)
-          .eq('profile_id', user.id);
-        if (deleteError) throw deleteError;
-        setFollowed(false);
-        track('unfollow', { kind: 'event' });
-      } else {
-        const { error: insertError } = await supabase
-          .from('event_saves')
-          .insert({
-            event_id: event.id,
-            profile_id: user.id,
-          });
-        if (insertError) throw insertError;
-        setFollowed(true);
+      if (next) {
+        const { error: insertError } = await supabase.from('event_saves').insert({ event_id: eventId, profile_id: user.id });
+        // Already saved (23505): what was wanted.
+        if (insertError && insertError.code !== '23505') throw insertError;
         track('follow', { kind: 'event' });
         // Morning-after "¿Subes lo de anoche?" for saved concerts.
         void enableMomentNudges(user.id);
+      } else {
+        const { error: deleteError } = await supabase
+          .from('event_saves')
+          .delete()
+          .eq('event_id', eventId)
+          .eq('profile_id', user.id);
+        if (deleteError) throw deleteError;
+        track('unfollow', { kind: 'event' });
       }
     } catch (err: any) {
-      setEngagementError(err?.message || 'No se ha podido actualizar el seguimiento.');
+      // Back to what it was, also for the next visit (the page may have changed).
+      rememberEngagement(user.id, eventId, { saved: !next });
+      if (currentIdRef.current === eventId) {
+        setEngagement({ saved: !next });
+        setEngagementError(err?.message || 'No se ha podido actualizar el seguimiento.');
+      }
     } finally {
-      setFollowLoading(false);
+      pageData.saveWritten();
+      savingRef.current = false;
     }
   };
 
@@ -505,6 +469,11 @@ const EventDetail: React.FC = () => {
   // panel holds the setlist and «+ Subir». The photo albums and the merch
   // follow below it.
   const stageMode = lived && hasStage;
+  // What goes under the poster depends on answers still on their way (the
+  // page's, and the moments' once the concert has started). Until they are
+  // in, one holder; then everything at once, so no row arrives late and
+  // pushes the rest. A concert seen before has them from the first frame.
+  const bodyReady = pageData.ready && (!hasStarted || !momentsLoading);
   // Until the moments answer we do not know which page this is (reel or
   // not): nothing of either is drawn, so nothing jumps when they arrive.
   const awaitingMoments = momentsLoading && !stageMode;
@@ -526,12 +495,17 @@ const EventDetail: React.FC = () => {
   // Saving adds nothing once you are going (it is in your agenda already);
   // it stays to undo a save made before.
   const showSave = !hasStarted && (followed || !attendanceActive);
+  // Not known whether it is saved: its place is held only where the button
+  // would be either way (not going); going, it shows only if it was saved.
+  const holdSave = savePending && !hasStarted && !attendanceActive;
   // Close enough to the concert to say when uploading opens.
   const uploadOpensIn =
     eventStart && !hasStarted && eventStart.getTime() - now.getTime() <= UPLOAD_HINT_WINDOW_MS
       ? uploadCountdown(eventStart, now, event?.timezone || 'Europe/Madrid')
       : null;
-  const showBottomBar = !cancelled && (!uploadMode || (uploadBar.visible && !stageMode));
+  // Before it starts the bar is always «Voy»; after, which bar (or none)
+  // waits for the page like the rest.
+  const showBottomBar = (bodyReady || !hasStarted) && !cancelled && (!uploadMode || (uploadBar.visible && !stageMode));
   const pagePadding = showBottomBar ? 'pb-[calc(156px+env(safe-area-inset-bottom,0px))]' : NAV_CLEARANCE;
   // «12 van»: only the number, only from 2 people, only before the concert.
   const goingIds = useMemo(() => (event && !isPastEvent ? [event.id] : []), [event, isPastEvent]);
@@ -609,7 +583,7 @@ const EventDetail: React.FC = () => {
       attendance={shownAttendance}
       onPlayClip={playClip}
       onUpload={openUpload}
-      onSetlistApplied={() => void loadPage(false)}
+      onSetlistApplied={() => void pageData.reload(false)}
     />
   ) : null;
 
@@ -643,24 +617,33 @@ const EventDetail: React.FC = () => {
             actions={shareButton}
           />
 
-          {lived ? (
-            <div className={pagePadding}>
-              {/* The poster, as before the concert; it drifts at half speed
-                  while the stage below slides over it. */}
-              <div ref={heroRef} className="relative z-0 will-change-transform">
-                <EventHero
-                  event={event}
-                  title={heroTitle}
-                  tourName={tourName}
-                  kicker={kicker}
-                  artists={artists}
-                  venue={venue}
-                  festival={festival}
-                  isFollowing={isFollowing}
-                />
-                {cancelled ? null : <div className="flex px-4 pt-2 empty:hidden">{friendsProof}</div>}
-              </div>
+          <div className={pagePadding}>
+            {/* The poster: the same before the concert, after it (where it
+                drifts at half speed while the stage below slides over it)
+                and while the rest of the page is on its way. */}
+            <div ref={heroRef} className="relative z-0 will-change-transform">
+              <EventHero
+                event={event}
+                title={heroTitle}
+                tourName={tourName}
+                kicker={kicker}
+                artists={artists}
+                venue={venue}
+                festival={festival}
+                isFollowing={isFollowing}
+              />
+              {bodyReady && lived && !cancelled ? <div className="flex px-4 pt-2 empty:hidden">{friendsProof}</div> : null}
+            </div>
 
+          {!bodyReady ? (
+            // The page under the poster is not known yet: its place, held.
+            <SkeletonRegion label="Cargando el concierto" className="flex flex-col gap-3 px-4 pt-3.5">
+              <Skeleton className="h-11 w-56" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-[120px] w-full" />
+            </SkeletonRegion>
+          ) : lived ? (
+            <>
               {stageMode ? (
                 <section
                   ref={stageRef}
@@ -743,23 +726,12 @@ const EventDetail: React.FC = () => {
                     venueName={venue?.name ?? null}
                     attending={shownAttendance !== null}
                     onAttend={markGoingForMerch}
+                    initialStands={pageData.stands ?? undefined}
                   />
                 </div>
               </div>
-            </div>
+            </>
           ) : (
-            <div className={pagePadding}>
-              <EventHero
-                event={event}
-                title={heroTitle}
-                tourName={tourName}
-                kicker={kicker}
-                artists={artists}
-                venue={venue}
-                festival={festival}
-                isFollowing={isFollowing}
-              />
-
               <div className="flex flex-col gap-3 px-4 pt-3.5">
                 <EventScheduleBanner schedule={schedule} startsAt={event.starts_at} />
                 {canManage && !cancelled ? (
@@ -828,6 +800,7 @@ const EventDetail: React.FC = () => {
                   venueName={venue?.name ?? null}
                   attending={shownAttendance !== null}
                   onAttend={markGoingForMerch}
+                  initialStands={pageData.stands ?? undefined}
                 />
                 </>
                 )}
@@ -837,8 +810,8 @@ const EventDetail: React.FC = () => {
                 {event.description ? <EventDescription text={event.description} /> : null}
                 {engagementError && <p className="text-sm text-rose-400">{engagementError}</p>}
               </div>
-            </div>
           )}
+          </div>
 
           {suggestAttendance ? (
             <AttendanceSuggestion
@@ -846,7 +819,7 @@ const EventDetail: React.FC = () => {
               eventId={event.id}
               startsAt={event.starts_at}
               endsAt={event.ends_at}
-              onMarked={status => setAttendanceStatus(status)}
+              onMarked={status => setEngagement({ attendance: status })}
               // Asked once: going back to this page does not ask again.
               onClose={() => navigate(`${location.pathname}${location.search}`, { replace: true, state: null })}
               className={`fixed inset-x-4 z-[1301] shadow-xl ${
@@ -863,12 +836,26 @@ const EventDetail: React.FC = () => {
                   <EventUploadButton bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
                 ) : (
                   <>
-                    {showSave ? (
+                    {attendancePending ? (
+                      // Whether they go is not known yet: the shape of the
+                      // buttons, in neither state.
+                      <SkeletonRegion
+                        data-engagement-pending=""
+                        label="Cargando tus planes"
+                        className={`flex items-center gap-2 ${liveUpload ? 'shrink-0' : 'min-w-0 flex-1'}`}
+                      >
+                        {hasStarted ? null : <Skeleton className="h-[50px] w-[50px] shrink-0 rounded-full" />}
+                        <Skeleton className={`h-[50px] rounded-full ${liveUpload ? 'w-[76px]' : 'min-w-0 flex-1'}`} />
+                      </SkeletonRegion>
+                    ) : (
+                    <>
+                    {holdSave ? (
+                      <Skeleton className="h-[50px] w-[50px] shrink-0 rounded-full" />
+                    ) : showSave ? (
                       <button
                         type="button"
                         aria-label={followed ? 'Quitar de guardados' : 'Guardar'}
                         aria-pressed={followed}
-                        disabled={followLoading}
                         onClick={handleFollowClick}
                         className={`flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border transition ${
                           followed ? 'border-app-accent bg-app-accent/15 text-app-accent' : 'border-app-line bg-app-surface text-app-ink'
@@ -894,6 +881,8 @@ const EventDetail: React.FC = () => {
                       {attendanceActive ? <IconCheckCircle size={18} /> : null}
                       Voy
                     </button>
+                    </>
+                    )}
                     {liveUpload ? (
                       <EventUploadButton bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
                     ) : null}

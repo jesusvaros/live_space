@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import { authRedirectUrl } from '../auth/nativeAuth';
 import { AuthError, User } from '@supabase/supabase-js';
 import { supabase } from '../api';
@@ -73,6 +73,17 @@ export const useAuth = () => {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+};
+
+/**
+ * A stored session still being confirmed: someone is signed in, but the app
+ * does not have them yet. Screens hold what depends on the viewer (their
+ * «Voy», «Siguiendo») instead of drawing it as for a visitor.
+ */
+export const useViewerPending = (): boolean => {
+  const context = useContext(AuthContext);
+  const waiting = Boolean(context && !context.user && context.loading);
+  return useMemo(() => waiting && Boolean(readStoredSessionUser()), [waiting]);
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

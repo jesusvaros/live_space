@@ -40,6 +40,10 @@ const EventMerchSection: React.FC<EventMerchSectionProps> = ({ eventId, startsAt
   const { user } = useAuth();
   const [stands, setStands] = useState<EventMerchStand[]>(() => initialStands ?? []);
   const prefetched = initialStands !== undefined;
+  // The page read them again (it showed a saved copy first).
+  useEffect(() => {
+    if (initialStands) setStands(initialStands);
+  }, [initialStands]);
   const [cart, setCart] = useState<Cart>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<{ stand: string; message: string } | null>(null);
