@@ -5,6 +5,7 @@ import { isExternalPost } from '../socialImport';
 import { withoutBlocked } from '../blocks/blocking';
 import { useBlockedUserIds } from '../blocks/useBlockedUsers';
 import { buildConcertTimeline, type TimelineMoment } from './concertTimeline';
+import { getPersistViewer } from '../../lib/persistentCache';
 
 // The concert's moments for the multi-track player: the published posts of
 // the event (v_event_posts_with_setlist) plus, per post, the media duration
@@ -106,58 +107,99 @@ export const fetchConcertMoments = async (eventId: string): Promise<TimelineMome
   return ((postsResult.data || []) as unknown as PostWithSetlist[]).map(post => toTimelineMoment(post, meta.get(post.id)));
 };
 
+// The moments of the concerts opened this session, per viewer (their own ♥
+// and who they block are in them): going back into a concert shows its reel
+// at once and the request only refreshes it. Memory only, a few concerts.
+const MAX_REMEMBERED = 12;
+const remembered = new Map<string, TimelineMoment[]>();
+const rememberKey = (eventId: string) => `${getPersistViewer()}:${eventId}`;
+const rememberMoments = (eventId: string, moments: TimelineMoment[]) => {
+  const key = rememberKey(eventId);
+  remembered.delete(key);
+  remembered.set(key, moments);
+  if (remembered.size > MAX_REMEMBERED) {
+    const oldest = remembered.keys().next().value;
+    if (oldest !== undefined) remembered.delete(oldest);
+  }
+};
+const rememberedMoments = (eventId: string) => (eventId ? remembered.get(rememberKey(eventId)) : undefined);
+
+/** Tests only. */
+export const resetRememberedMoments = () => remembered.clear();
+
+type MomentsState = { eventId: string; moments: TimelineMoment[]; known: boolean };
+
+const momentsStateOf = (eventId: string): MomentsState => {
+  const saved = rememberedMoments(eventId);
+  return { eventId, moments: saved ?? [], known: Boolean(saved) };
+};
+
 export const useConcertMoments = (eventId: string) => {
-  const [loaded, setMoments] = useState<TimelineMoment[]>([]);
+  const [state, setState] = useState<MomentsState>(() => momentsStateOf(eventId));
+  // Another concert on the same screen: its own moments from this render on
+  // (the remembered ones, or none yet), never the previous concert's.
+  if (state.eventId !== eventId) setState(momentsStateOf(eventId));
+  const current = state.eventId === eventId ? state : momentsStateOf(eventId);
+  const eventIdRef = useRef(eventId);
+  eventIdRef.current = eventId;
+  // What was read (or changed here) is remembered whichever concert is on
+  // screen by then, and shown if it is still this one.
+  const apply = useCallback((forEvent: string, moments: TimelineMoment[]) => {
+    rememberMoments(forEvent, moments);
+    setState(previous => (previous.eventId === forEvent ? { eventId: forEvent, moments, known: true } : previous));
+  }, []);
   // The server already leaves out people who block each other (posts_read);
   // this drops someone blocked while the concert is open.
   const blocked = useBlockedUserIds();
-  const moments = useMemo(() => withoutBlocked(loaded, blocked, moment => moment.userId), [loaded, blocked]);
-  const [loading, setLoading] = useState(Boolean(eventId));
-  const [error, setError] = useState('');
+  const moments = useMemo(() => withoutBlocked(current.moments, blocked, moment => moment.userId), [current.moments, blocked]);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const [settledFor, setSettledFor] = useState<string | null>(null);
+  // Loading only while there is nothing to show for this concert: one seen
+  // this session is refreshed behind what is on screen.
+  const loading = Boolean(eventId) && !current.known && settledFor !== eventId;
+  const error = failedFor === eventId && !current.known ? 'No se han podido cargar los momentos.' : '';
 
   useEffect(() => {
     if (!eventId) return undefined;
     let cancelled = false;
-    setMoments([]);
-    setLoading(true);
-    setError('');
+    setFailedFor(null);
     fetchConcertMoments(eventId)
       .then(next => {
-        if (!cancelled) setMoments(next);
+        if (!cancelled) apply(eventId, next);
       })
       .catch(() => {
-        if (!cancelled) setError('No se han podido cargar los momentos.');
+        if (!cancelled) setFailedFor(eventId);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setSettledFor(eventId);
       });
     return () => {
       cancelled = true;
     };
-  }, [eventId]);
+  }, [apply, eventId]);
 
   // A moment its author just deleted leaves at once.
-  const removeMoment = useCallback((momentId: string) => {
-    setMoments(previous => previous.filter(moment => moment.id !== momentId));
-  }, []);
+  const removeMoment = useCallback(
+    (momentId: string) => {
+      const forEvent = eventIdRef.current;
+      const shown = rememberedMoments(forEvent);
+      if (shown) apply(forEvent, shown.filter(moment => moment.id !== momentId));
+    },
+    [apply],
+  );
 
   // Reads them again without emptying the screen first (a new upload,
   // pull-to-refresh, back to the app). A failure keeps what is shown.
-  const eventIdRef = useRef(eventId);
-  eventIdRef.current = eventId;
   const reload = useCallback(async () => {
     const requested = eventIdRef.current;
     if (!requested) return;
     try {
-      const next = await fetchConcertMoments(requested);
-      if (eventIdRef.current === requested) {
-        setMoments(next);
-        setError('');
-      }
+      apply(requested, await fetchConcertMoments(requested));
+      if (eventIdRef.current === requested) setFailedFor(null);
     } catch {
       // Offline: keep the moments on screen.
     }
-  }, []);
+  }, [apply]);
 
   return { moments, loading, error, removeMoment, reload };
 };

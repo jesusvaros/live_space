@@ -205,6 +205,23 @@ Cada pantalla pinta primero lo que mostró la última vez y lo refresca detrás
   «Conciertos pasados» (7 días). Las de artista, sala y pasados llevan momentos
   de otras personas, que dependen de quién mira (bloqueos): se guardan por
   espectador y se borran al bloquear o desbloquear.
+- Página de concierto sin parpadeos (`src/features/events/useEventPageData.ts`,
+  `eventPageCache.ts`, `viewerEngagement.ts`): lo que rodea a la ficha (setlist,
+  cancelado/aplazado, amigos que van, «N van», festival, merch) se guarda por
+  espectador y concierto, y tu «Voy»/guardado aparte. Al volver a entrar se
+  pinta tal cual estaba desde el primer frame y las peticiones solo refrescan.
+  Tu «Voy» se sabe antes de pedir nada: lo último que mostró la página o un
+  toque en este dispositivo (`attendanceSync` lo apunta), o los planes que ya
+  cargó Inicio (`get_inicio_personal`), lo que sea más reciente. Si nada lo
+  sabe, la barra dibuja la forma de los botones en ningún estado (nunca «Voy»
+  apagado que luego se enciende), y lo que va bajo el cartel espera en un solo
+  hueco hasta tener todas las respuestas, para que ninguna fila llegue tarde
+  y empuje al resto. Los momentos del concierto, tu entrada y el recuento de
+  tus subidas se recuerdan en memoria durante la sesión. Los botones «Seguir»
+  de artista, sala y festival leen la lista de seguidos guardada (o la última
+  instantánea de la sala) y esperan igual cuando no se sabe.
+  `tests/e2e/eventReentry.spec.ts` muestrea cada frame: ni un estado
+  equivocado ni un desplazamiento de layout al volver a entrar.
 - Arranque (`src/main.tsx`, `src/app/bootCache.ts`): antes del primer render se
   carga IndexedDB y el chunk de la pantalla de entrada, con un máximo de 120 ms;
   si tarda más, la app pinta sin ellos y los datos llegan al cargarse.

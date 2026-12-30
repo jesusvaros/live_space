@@ -31,6 +31,12 @@ const PERSIST_POLICIES: Array<[prefix: string, policy: PersistPolicy]> = [
   ['venue:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
   ['past:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
   ['person:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
+  // A concert page as this viewer saw it, and their own «Voy» / save on it
+  // (features/events/eventPageCache).
+  ['eventpage:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
+  ['eventme:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
+  // Which of the people you follow follow an artist, venue or festival.
+  ['social:', { maxAgeMs: PERSIST_MAX_AGE.detail, perViewer: true }],
 ];
 
 const policyOf = (key: string) => PERSIST_POLICIES.find(([prefix]) => key.startsWith(prefix))?.[1];
@@ -96,4 +102,6 @@ export const eventCacheKey = (id: string) => `event:${id}`;
 export const artistCacheKey = (id: string) => `artist:${id}`;
 export const venueCacheKey = (id: string) => `venue:${id}`;
 /** Someone's profile page as this viewer sees it (follow relation, their «Voy»). */
+/** A venue's, artist's or festival's followers as this viewer sees them (useSubjectSocial). */
+export const subjectSocialCacheKey = (viewerId: string, subjectId: string) => `social:${viewerId}:${subjectId}`;
 export const personCacheKey = (viewerId: string | null, id: string) => `person:${viewerId ?? 'anon'}:${id}`;

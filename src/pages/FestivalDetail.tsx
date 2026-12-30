@@ -8,7 +8,6 @@ import GeneratedPoster from '../components/ui/GeneratedPoster';
 import MomentGrid from '../components/ui/MomentGrid';
 import PhotoCredit from '../components/ui/PhotoCredit';
 import ClaimProfileLink from '../components/pro/ClaimProfileLink';
-import { enableConcertAlerts } from '../features/alerts/concertAlerts';
 import { IconCheckCircle, IconEdit, IconFlag, IconGlobe } from '../components/icons';
 import { askForAccount } from '../auth/askForAccount';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,9 +16,9 @@ import { getPrimaryArtistName } from '../features/events/utils';
 import { useRouteEntityId } from '../hooks/useRouteEntityId';
 import type { PostWithSetlist } from '../lib/types';
 import { Festival, festivalDateRange, festivalService } from '../services/festival.service';
-import { socialService } from '../services/social.service';
+import { useFollowedSubjects } from '../hooks/useFollowedSubjects';
+import Skeleton, { SkeletonRegion } from '../components/ui/Skeleton';
 import { NAV_CLEARANCE } from '../components/BottomNav';
-import { track } from '../features/analytics/analytics';
 
 const madridDay = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 const madridTime = (iso: string) =>
@@ -49,8 +48,11 @@ const FestivalDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [canManage, setCanManage] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [followLoading, setFollowLoading] = useState(false);
+  // The list every follow button reads (saved on the device): right on the
+  // first paint instead of «Seguir» turning into «Siguiendo».
+  const { followsKnown, isFollowing: followsSubject, isToggling, toggleFollowSubject } = useFollowedSubjects();
+  const isFollowing = festival ? followsSubject(festival.subjectId) : false;
+  const followLoading = festival ? isToggling(festival.subjectId) : false;
 
   useEffect(() => {
     if (!id) return;
@@ -67,15 +69,13 @@ const FestivalDetail: React.FC = () => {
           return;
         }
         setFestival(next);
-        const [setRows, manage, following] = await Promise.all([
+        const [setRows, manage] = await Promise.all([
           festivalService.listSets(next.id).catch(() => []),
           user ? festivalService.canManage(next.id) : Promise.resolve(false),
-          profile?.subject_id ? socialService.isFollowing(profile.subject_id, next.subjectId).catch(() => false) : Promise.resolve(false),
         ]);
         if (cancelled) return;
         setSets(setRows);
         setCanManage(manage);
-        setIsFollowing(following);
 
         const setIds = setRows.map(set => set.id);
         if (setIds.length > 0) {
@@ -127,20 +127,8 @@ const FestivalDetail: React.FC = () => {
       if (!user) askForAccount(navigate, `Crea tu cuenta para seguir ${festival.name} y enterarte del cartel.`);
       return;
     }
-    setFollowLoading(true);
-    try {
-      if (isFollowing) {
-        await socialService.unfollow(profile.subject_id, festival.subjectId);
-        track('unfollow', { kind: 'festival' });
-      } else {
-        await socialService.follow(profile.subject_id, festival.subjectId);
-        track('follow', { kind: 'festival' });
-        void enableConcertAlerts();
-      }
-      setIsFollowing(!isFollowing);
-    } finally {
-      setFollowLoading(false);
-    }
+    // Shown at the tap, written behind (useFollowedSubjects).
+    await toggleFollowSubject(festival.subjectId, 'festival');
   };
 
   return (
@@ -171,6 +159,7 @@ const FestivalDetail: React.FC = () => {
           </section>
 
           <div className="flex flex-wrap items-center gap-2 px-4 pt-3.5">
+            {followsKnown ? (
             <button
               type="button"
               aria-pressed={isFollowing}
@@ -183,6 +172,11 @@ const FestivalDetail: React.FC = () => {
               {isFollowing ? <IconCheckCircle size={16} className="text-[#25d47b]" /> : null}
               {isFollowing ? 'Siguiendo' : 'Seguir'}
             </button>
+            ) : (
+              <SkeletonRegion label="Cargando si lo sigues">
+                <Skeleton className="h-[46px] w-[104px] rounded-full" />
+              </SkeletonRegion>
+            )}
             {canManage ? (
               <Link
                 to={`/gestion/festival/${festival.id}`}

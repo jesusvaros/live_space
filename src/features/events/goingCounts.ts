@@ -40,30 +40,50 @@ export const adjustGoingCount = (eventId: string, delta: number) => {
   for (const listener of Array.from(listeners)) listener();
 };
 
+/** A count read on an earlier visit (the concert page's saved copy): shown until the server's. */
+export const primeGoingCount = (eventId: string, count: number | null | undefined) => {
+  if (eventId && typeof count === 'number' && !cache.has(eventId)) cache.set(eventId, count);
+};
+
+/**
+ * One concert's count from the server even when one is cached (its page
+ * showing a saved copy). Null when it could not be read.
+ */
+export const refreshGoingCount = async (eventId: string): Promise<number | null> => {
+  const { data, error } = await supabase.rpc('event_going_counts', { p_event_ids: [eventId] });
+  if (error) return cache.get(eventId) ?? null;
+  const count = ((data || []) as { event_id: string; going: number }[]).find(row => row.event_id === eventId)?.going ?? 0;
+  if (cache.get(eventId) !== count) {
+    cache.set(eventId, count);
+    for (const listener of Array.from(listeners)) listener();
+  }
+  return count;
+};
+
+const readCounts = (ids: string[]) => new Map(ids.filter(id => cache.has(id)).map(id => [id, cache.get(id) ?? 0]));
+
 export const useGoingCounts = (eventIds: string[]) => {
   const key = useMemo(() => Array.from(new Set(eventIds)).sort().join(','), [eventIds]);
-  const [counts, setCounts] = useState<Map<string, number>>(() => new Map());
+  // Bumped when the cache changes for these ids; what is already cached is
+  // read during render, so a count seen before is there on the first paint.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!key) return undefined;
     let live = true;
     const ids = key.split(',');
-    fetchGoingCounts(ids)
-      .then(next => {
-        if (live) setCounts(next);
-      })
-      .catch(() => undefined);
-    const onAdjust = () => {
-      if (live && ids.every(id => cache.has(id))) setCounts(new Map(ids.map(id => [id, cache.get(id) ?? 0])));
+    const refresh = () => {
+      if (live) setVersion(current => current + 1);
     };
-    listeners.add(onAdjust);
+    if (ids.some(id => !cache.has(id))) fetchGoingCounts(ids).then(refresh).catch(() => undefined);
+    listeners.add(refresh);
     return () => {
       live = false;
-      listeners.delete(onAdjust);
+      listeners.delete(refresh);
     };
   }, [key]);
 
-  return counts;
+  return useMemo(() => readCounts(key ? key.split(',') : []), [key, version]);
 };
 
 /** Test helper. */

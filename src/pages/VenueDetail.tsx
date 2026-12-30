@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
 import { socialService } from '../services/social.service';
-import { friendsService, type Friend } from '../services/friends.service';
+import { friendsService, type Friend, type SubjectSocial } from '../services/friends.service';
 import FriendsProof from '../features/friends/FriendsProof';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth, useViewerPending } from '../contexts/AuthContext';
 import AppShell from '../components/AppShell';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
@@ -19,18 +19,20 @@ import { IconCheckCircle, IconDirections, IconGlobe, IconMap } from '../componen
 import { VenueFeedbackSummary } from '../features/community';
 import { mapVenue } from '../data/canonicalMappers';
 import { fetchEventCards, fetchPastEventCards } from '../data/eventQueries';
-import { eventCacheKey, primeCache, readCache, venueCacheKey, writeCache } from '../data/pageCache';
+import { eventCacheKey, primeCache, readCache, subjectSocialCacheKey, venueCacheKey, writeCache } from '../data/pageCache';
+import { rememberFollowChange, savedFollowedSubjects } from '../hooks/useFollowedSubjects';
+import { enableConcertAlerts } from '../features/alerts/concertAlerts';
+import { track } from '../features/analytics/analytics';
+import Skeleton, { SkeletonRegion } from '../components/ui/Skeleton';
 import { useRouteEntityId } from '../hooks/useRouteEntityId';
 import DetailHeader from '../components/ui/DetailHeader';
 import MapVisibilityMenu from '../features/hiddenMap/MapVisibilityMenu';
 import GeneratedPoster from '../components/ui/GeneratedPoster';
 import PhotoCredit from '../components/ui/PhotoCredit';
 import ClaimProfileLink from '../components/pro/ClaimProfileLink';
-import { enableConcertAlerts } from '../features/alerts/concertAlerts';
 import PastConcertsSection from '../features/events/PastConcertsSection';
 import { useFirstContent } from '../lib/perfTiming';
 import { NAV_CLEARANCE } from '../components/BottomNav';
-import { track } from '../features/analytics/analytics';
 import { askForAccount } from '../auth/askForAccount';
 
 const VENUE_TYPE_LABELS: Record<string, string> = {
@@ -76,10 +78,13 @@ const startOfTodayIso = () => {
   return date.toISOString();
 };
 
+const NO_FRIENDS: Friend[] = [];
+
 const VenueDetail: React.FC = () => {
   const id = useRouteEntityId();
   const navigate = useNavigate();
-  const { user, profile: currentUserProfile } = useAuth();
+  const { user, profile: currentUserProfile, loading: authLoading } = useAuth();
+  const viewerPending = useViewerPending();
   const contentRef = useRef<HTMLElement | null>(null);
   // Pull down from the top: the page loads again (what is shown stays until it answers).
   const [reloadTick, setReloadTick] = useState(0);
@@ -99,10 +104,14 @@ const VenueDetail: React.FC = () => {
   useFirstContent('venue', Boolean(venue));
   const [error, setError] = useState('');
   
-  const [isFollowing, setIsFollowing] = useState(false);
+  // «Siguiendo» as just read (or tapped) for this venue and viewer.
+  const [followRead, setFollowRead] = useState<{ key: string; following: boolean } | null>(null);
   const [followLoading, setFollowLoading] = useState(false);
-  // The people you follow who follow this venue (empty signed out).
-  const [friends, setFriends] = useState<Friend[]>([]);
+  const followWriting = useRef(false);
+  const [socialFailed, setSocialFailed] = useState('');
+  // The people you follow who follow this venue (empty signed out): as read
+  // just now, else as this page showed them last time.
+  const [friendsRead, setFriendsRead] = useState<{ key: string; friends: Friend[] } | null>(null);
   const [followersCount, setFollowersCount] = useState(initial?.followersCount ?? 0);
 
   // The venue, its agenda and its moments only need the venue id: each part
@@ -209,13 +218,34 @@ const VenueDetail: React.FC = () => {
   // load on their own so signing in does not reload the whole page.
   const venueSubjectId = venue?.subject_id ?? null;
   const viewerSubjectId = user ? currentUserProfile?.subject_id ?? null : null;
+  const socialKey = user && venueSubjectId ? subjectSocialCacheKey(user.id, venueSubjectId) : '';
+  // What this page showed last time (followers, «Siguiendo», the friends who
+  // follow it) and the follows saved on the device: «Siguiendo» is right on
+  // the first paint, the request below only refreshes it.
+  const savedSocial = socialKey ? readCache<SubjectSocial>(socialKey) : undefined;
+  const savedFollows = useMemo(() => savedFollowedSubjects(user?.id ?? null), [user?.id]);
+  const friends = !socialKey
+    ? NO_FRIENDS
+    : friendsRead && friendsRead.key === socialKey
+      ? friendsRead.friends
+      : savedSocial?.friends ?? NO_FRIENDS;
+  const knownFollowing: boolean | undefined =
+    followRead && followRead.key === socialKey
+      ? followRead.following
+      : savedSocial
+        ? savedSocial.iFollow
+        : venueSubjectId && savedFollows
+          ? savedFollows.has(venueSubjectId)
+          : undefined;
+  const isFollowing = knownFollowing === true;
+  // Signed in and nothing knows yet whether they follow it: the button holds
+  // its place in neither state until the answer (or its failure).
+  const followPending =
+    viewerPending ||
+    (Boolean(user) && Boolean(venueSubjectId) && knownFollowing === undefined && (viewerSubjectId ? socialFailed !== socialKey : authLoading));
   useEffect(() => {
-    setFriends([]);
     // Signed out there is nothing to read (and no request).
-    if (!venueSubjectId || !viewerSubjectId) {
-      setIsFollowing(false);
-      return undefined;
-    }
+    if (!venueSubjectId || !viewerSubjectId) return undefined;
     let stale = false;
     // One call: the real follower count (follows only shows your own rows
     // through RLS), whether you follow it and which of your people do. The
@@ -224,19 +254,21 @@ const VenueDetail: React.FC = () => {
       .subjectSocial(venueSubjectId)
       .then(social => {
         if (!social) throw new Error('subject_social unavailable');
-        return { followers: social.followers, following: social.iFollow, friends: social.friends };
+        if (socialKey) writeCache(socialKey, social);
+        return { followers: social.followers, following: social.iFollow, friends: social.friends as Friend[] | undefined };
       })
       .catch(() =>
         Promise.all([
           socialService.getFollowersCount(venueSubjectId),
           socialService.isFollowing(viewerSubjectId, venueSubjectId),
-        ]).then(([followers, following]) => ({ followers, following, friends: [] as Friend[] })),
+        ]).then(([followers, following]) => ({ followers, following, friends: undefined as Friend[] | undefined })),
       )
       .then(({ followers, following, friends: people }) => {
         if (stale) return;
         setFollowersCount(followers);
-        setIsFollowing(following);
-        setFriends(people);
+        // A tap here while it was on its way is newer than this answer.
+        if (!followWriting.current) setFollowRead({ key: socialKey, following });
+        if (people) setFriendsRead({ key: socialKey, friends: people });
         const saved = readCache<VenueSnapshot>(venueCacheKey(id || ''));
         if (saved && saved.followersCount !== followers) {
           writeCache<VenueSnapshot>(venueCacheKey(id || ''), { ...saved, followersCount: followers });
@@ -244,12 +276,12 @@ const VenueDetail: React.FC = () => {
       })
       .catch(socialError => {
         console.warn('Failed to load venue social data', socialError);
-        if (!stale) setIsFollowing(false);
+        if (!stale) setSocialFailed(socialKey);
       });
     return () => {
       stale = true;
     };
-  }, [id, venueSubjectId, viewerSubjectId]);
+  }, [id, socialKey, venueSubjectId, viewerSubjectId]);
 
   // The next page of the agenda, asked for by its «Ver más». One page at a
   // time; a page that lands after leaving this venue is dropped.
@@ -286,29 +318,44 @@ const VenueDetail: React.FC = () => {
     [id],
   );
 
+  // Shown at the tap, written behind; a failed write puts it back. What the
+  // next visit opens with (this page's saved copy and the device's follow
+  // list) changes with it.
   const handleFollowToggle = async () => {
     if (!user || !currentUserProfile?.subject_id || !venue?.subject_id) {
       if (!user) askForAccount(navigate, `Crea tu cuenta para seguir ${venue?.name ?? 'esta sala'} y ver su agenda en Inicio.`);
       return;
     }
-
+    if (followWriting.current) return;
+    const me = currentUserProfile.subject_id;
+    const target = venue.subject_id;
+    const key = socialKey;
+    const next = !isFollowing;
+    const followersNow = followersCount;
+    const show = (following: boolean, followers: number) => {
+      setFollowRead({ key, following });
+      setFollowersCount(followers);
+      const saved = readCache<SubjectSocial>(key);
+      if (saved) writeCache<SubjectSocial>(key, { ...saved, iFollow: following, followers });
+      rememberFollowChange(user.id, me, target, following);
+    };
+    followWriting.current = true;
     setFollowLoading(true);
+    show(next, Math.max(0, followersNow + (next ? 1 : -1)));
     try {
-      if (isFollowing) {
-        await socialService.unfollow(currentUserProfile.subject_id, venue.subject_id);
-        track('unfollow', { kind: 'venue' });
-        setIsFollowing(false);
-        setFollowersCount(prev => Math.max(0, prev - 1));
-      } else {
-        await socialService.follow(currentUserProfile.subject_id, venue.subject_id);
+      if (next) {
+        await socialService.follow(me, target);
         track('follow', { kind: 'venue' });
         void enableConcertAlerts();
-        setIsFollowing(true);
-        setFollowersCount(prev => prev + 1);
+      } else {
+        await socialService.unfollow(me, target);
+        track('unfollow', { kind: 'venue' });
       }
     } catch (err) {
       console.error('Failed to toggle follow', err);
+      show(!next, followersNow);
     } finally {
+      followWriting.current = false;
       setFollowLoading(false);
     }
   };
@@ -366,6 +413,7 @@ const VenueDetail: React.FC = () => {
           </section>
 
           <div className="flex flex-wrap items-center gap-2 px-4 pt-3.5">
+            {!followPending ? (
             <button
               type="button"
               aria-pressed={isFollowing}
@@ -382,6 +430,13 @@ const VenueDetail: React.FC = () => {
               {isFollowing ? <IconCheckCircle size={16} className="text-[#25d47b]" /> : null}
               {isFollowing ? 'Siguiendo' : 'Seguir'}
             </button>
+            ) : (
+              // Whether they follow is not known yet: the button's place, in
+              // neither state.
+              <SkeletonRegion label="Cargando si la sigues">
+                <Skeleton className="h-[46px] w-[104px] rounded-full" />
+              </SkeletonRegion>
+            )}
             {directionsUrl ? (
               <a
                 href={directionsUrl}

@@ -210,6 +210,18 @@ export const recentInicioPersonal = (userId: string | null): Promise<InicioPerso
   return null;
 };
 
+/**
+ * Inicio's personal data as the device has it (read this session, or the copy
+ * saved on an earlier one), with when it was read. Never asks: the concert
+ * page reads the viewer's «Voy» and saves from it before its own request.
+ */
+export const knownInicioPersonal = (userId: string | null): { personal: InicioPersonal; updatedAt: number } | null => {
+  if (!userId) return null;
+  const query = inicioPersonalQuery(userId);
+  const snapshot = getQuerySnapshot<InicioPersonal>(serializeQueryKey(query.key), query.options.persist);
+  return snapshot.data ? { personal: snapshot.data, updatedAt: snapshot.updatedAt } : null;
+};
+
 export const useInicioPersonal = () => {
   const { user } = useAuth();
   const userId = user?.id ?? null;

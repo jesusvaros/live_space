@@ -7,12 +7,15 @@ import { enableMomentNudges } from '../moments/momentNudge';
 import { track } from '../analytics/analytics';
 import { adjustGoingCount } from './goingCounts';
 import { refreshInicioPersonal } from './hooks/useEventsList';
+import { rememberEngagement } from './eventPageCache';
 
 // The viewer's «Voy» / «Fui», changed on this device. A tap shows at once
 // (optimistic), the writes for one concert go out one after the other (fast
 // taps collapse into the last one) and every screen reads the same answer:
 // the concert page, Inicio's sections (patched over the personal bundle,
 // which may still hold a copy read before the tap) and the «N van» count.
+// It is also remembered for the concert page (eventPageCache): opened later,
+// it starts with this answer instead of asking first.
 //
 // A server read that started before the last change here is older than it:
 // `attendanceVersion` before reading and `isFreshAttendanceRead` after tell.
@@ -100,7 +103,10 @@ const flush = async (eventId: string, profileId: string, entry: Entry) => {
   entry.version += 1;
   entry.settledAt = Date.now();
   // A write that failed with nothing after it: back to what the server has.
-  if (failed) show(eventId, entry, entry.confirmed);
+  if (failed) {
+    show(eventId, entry, entry.confirmed);
+    rememberEngagement(profileId, eventId, { attendance: entry.confirmed });
+  }
   notify();
   const result: AttendanceResult = failed
     ? { ok: false, status: entry.status, error: entry.lastError }
@@ -145,6 +151,7 @@ export const setAttendance = (
   entry.source = options.source ?? 'event';
   entry.version += 1;
   show(eventId, entry, next);
+  rememberEngagement(profileId, eventId, { attendance: next });
   entry.wanted = next;
   const done = new Promise<AttendanceResult>(resolve => entry.waiters.push(resolve));
   notify();

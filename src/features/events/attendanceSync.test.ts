@@ -4,12 +4,14 @@ const mocks = vi.hoisted(() => ({
   refreshInicioPersonal: vi.fn(),
   track: vi.fn(),
   readCache: vi.fn(),
+  rememberEngagement: vi.fn(),
 }));
 
 vi.mock('../../lib/supabase', () => ({ supabase: {} }));
 vi.mock('./hooks/useEventsList', () => ({ refreshInicioPersonal: mocks.refreshInicioPersonal }));
 vi.mock('../analytics/analytics', () => ({ track: mocks.track }));
 vi.mock('../moments/momentNudge', () => ({ enableMomentNudges: vi.fn() }));
+vi.mock('./eventPageCache', () => ({ rememberEngagement: mocks.rememberEngagement }));
 vi.mock('../../data/pageCache', () => ({ eventCacheKey: (id: string) => `event:${id}`, readCache: mocks.readCache }));
 
 import {
@@ -59,6 +61,7 @@ describe('attendanceSync', () => {
     mocks.refreshInicioPersonal.mockReset();
     mocks.track.mockReset();
     mocks.readCache.mockReset();
+    mocks.rememberEngagement.mockReset();
   });
 
   it('shows the tap at once, before the write lands', async () => {
@@ -72,6 +75,8 @@ describe('attendanceSync', () => {
     expect(localAttendance('e1')).toEqual({ status: 'going' });
     expect(mocks.refreshInicioPersonal).toHaveBeenCalledWith('u1');
     expect(mocks.track).toHaveBeenCalledWith('attendance_mark', { status: 'going', source: 'event' });
+    // Remembered for the concert page: opened later, it starts with «Voy» on.
+    expect(mocks.rememberEngagement.mock.calls).toEqual([['u1', 'e1', { attendance: 'going' }]]);
   });
 
   it('a page read started before the tap does not undo it, even if it answers after the write', async () => {
@@ -139,6 +144,11 @@ describe('attendanceSync', () => {
     await expect(done).resolves.toEqual({ ok: false, status: null, error });
     expect(localAttendance('e1')).toEqual({ status: null });
     expect(mocks.refreshInicioPersonal).not.toHaveBeenCalled();
+    // What the concert page will open with goes back too.
+    expect(mocks.rememberEngagement.mock.calls).toEqual([
+      ['u1', 'e1', { attendance: 'going' }],
+      ['u1', 'e1', { attendance: null }],
+    ]);
   });
 
   it('the local answer stops winning a while after the write', async () => {

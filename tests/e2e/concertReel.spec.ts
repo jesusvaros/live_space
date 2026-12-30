@@ -246,6 +246,42 @@ test.describe('on a phone', () => {
     expect(calls.some(call => call.includes('mine'))).toBe(false);
   });
 
+  test('back into a concert seen this session: the reel is there from the first frame', async ({ page }) => {
+    // Every frame on the concert page: is the stage drawn, is anything still a holder.
+    await page.addInitScript(() => {
+      const frames: { t: number; stage: boolean; holders: number }[] = [];
+      Object.assign(window, { __reelFrames: frames });
+      const tick = () => {
+        if (window.location.pathname.startsWith('/event/') && document.querySelector('h1')) {
+          frames.push({
+            t: performance.now(),
+            stage: Boolean(document.querySelector('[aria-label="El concierto, momento a momento"]')),
+            holders: document.querySelectorAll('[role="status"][aria-label^="Cargando"]').length,
+          });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await openConcert(page);
+    await expect(counter(page, 'Momento 1 de 5')).toBeVisible();
+
+    await page.getByTestId('bottom-nav').getByRole('link', { name: 'Inicio' }).click();
+    await expect(page).toHaveURL(/\/tabs\/events$/);
+    // Inicio is drawn: the concert page is gone, not just the address changed.
+    await expect(page.getByRole('heading', { level: 1, name: 'Banda Ejemplo' })).toHaveCount(0);
+    const back = await page.evaluate(() => performance.now());
+    await page.goBack();
+    await expect(counter(page, 'Momento 1 de 5')).toBeVisible();
+    await page.waitForTimeout(400);
+    const frames = await page.evaluate(
+      ([from]) => (window as unknown as { __reelFrames: { t: number; stage: boolean; holders: number }[] }).__reelFrames.filter(frame => frame.t >= from),
+      [back] as const,
+    );
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.filter(frame => !frame.stage || frame.holders > 0)).toEqual([]);
+  });
+
   test('only photos: no switch, and the albums wait below the reel', async ({ page }) => {
     await openConcert(page, POSTS.filter(row => row.media_type === 'image'));
     await expect(counter(page, 'Momento 1 de 3')).toBeVisible();

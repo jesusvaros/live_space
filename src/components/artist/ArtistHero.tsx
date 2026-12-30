@@ -1,4 +1,5 @@
 import React from 'react';
+import Skeleton, { SkeletonRegion } from '../ui/Skeleton';
 import { IconCheckCircle, IconEdit, IconMic } from '../icons';
 import { ArtistProfileArtist } from './types';
 import Button from '../ui/Button';
@@ -14,6 +15,8 @@ type ArtistHeroProps = {
   externalLinks: LinkItem[];
   immersive?: boolean;
   isFollowing?: boolean;
+  /** Not known yet whether the viewer follows: hold the button's place. */
+  followPending?: boolean;
   followLoading?: boolean;
   onToggleFollow?: () => void;
   onEdit?: () => void;
@@ -81,6 +84,7 @@ const ArtistHero: React.FC<ArtistHeroProps> = ({
   externalLinks,
   immersive = false,
   isFollowing = false,
+  followPending = false,
   followLoading = false,
   onToggleFollow,
   onEdit,
@@ -116,7 +120,13 @@ const ArtistHero: React.FC<ArtistHeroProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 px-4 pt-3.5">
-        {onToggleFollow ? (
+        {onToggleFollow && followPending ? (
+          // Whether they follow is not known yet: the button's place, in
+          // neither state.
+          <SkeletonRegion label="Cargando si le sigues">
+            <Skeleton className="h-[46px] w-[104px] rounded-full" />
+          </SkeletonRegion>
+        ) : onToggleFollow ? (
           <Button
             variant={isFollowing ? 'secondary' : 'primary'}
             disabled={followLoading}
