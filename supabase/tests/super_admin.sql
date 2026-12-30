@@ -60,6 +60,26 @@ values
   ('72000000-0000-0000-0000-0000000000d2', '71000000-0000-0000-0000-0000000000d1', '70000000-0000-0000-0000-0000000000d1',
    'https://sala-d.example.test/b', '{}', 'h2', 'Grupo B', now() + interval '12 days', null, null, 'pending', '{}');
 
+-- Past rows: only the one from a link a person sent still waits in the queue
+-- (20261231220000_admin_review_past_links); the agenda's, and a link older
+-- than 548 days, do not.
+insert into public.scrape_sources (id, source_type, name, base_url, parser_key, is_active, metadata)
+values ('70000000-0000-0000-0000-0000000000d2', 'directory', 'Links de prueba', 'https://links.example.test', 'user-suggestion', false,
+        '{"userSuggestions": true}');
+insert into public.scrape_runs (id, source_id, status) values ('71000000-0000-0000-0000-0000000000d2', '70000000-0000-0000-0000-0000000000d2', 'success');
+insert into public.staging_events (id, scrape_run_id, source_id, source_url, raw_payload, raw_hash, extracted_title,
+                                   extracted_starts_at, normalized_payload, confidence, review_status, decision_reasons)
+values
+  ('72000000-0000-0000-0000-0000000000d3', '71000000-0000-0000-0000-0000000000d2', '70000000-0000-0000-0000-0000000000d2',
+   'https://tickets.example.test/pasado', '{}', 'h3', 'Concierto Pasado', now() - interval '45 days', '{"startsAt":null}', 0.8,
+   'pending', array['human-review-required']),
+  ('72000000-0000-0000-0000-0000000000d4', '71000000-0000-0000-0000-0000000000d2', '70000000-0000-0000-0000-0000000000d2',
+   'https://tickets.example.test/antiguo', '{}', 'h4', 'Concierto Antiguo', now() - interval '600 days', '{"startsAt":null}', 0.8,
+   'pending', array['human-review-required']),
+  ('72000000-0000-0000-0000-0000000000d5', '71000000-0000-0000-0000-0000000000d1', '70000000-0000-0000-0000-0000000000d1',
+   'https://sala-d.example.test/c', '{}', 'h5', 'Agenda Pasada', now() - interval '45 days', '{"startsAt":null}', 0.8,
+   'pending', array['human-review-required']);
+
 -- As a plain user: every admin function refuses.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d2","role":"authenticated","aal":"aal2"}', true);
@@ -102,13 +122,22 @@ begin
   if jsonb_array_length(j -> 'reports_against') <> 1 then raise exception 'detail reports'; end if;
 
   j := public.admin_staging_summary();
-  if (j -> 'pending_by_reason' ->> 'human-review-required')::int <> 1 or (j -> 'pending_by_reason' ->> 'unprocessed')::int <> 1 then
+  if (j -> 'pending_by_reason' ->> 'human-review-required')::int <> 2 or (j -> 'pending_by_reason' ->> 'unprocessed')::int <> 1 then
     raise exception 'summary reasons: %', j;
   end if;
   select reason into r from public.admin_staging_list('pending', null, null, 'Grupo A', true, 50, 0);
   if r <> 'human-review-required' then raise exception 'list reason: %', r; end if;
   select count(*) into n from public.admin_sources() where pending = 2;
   if n <> 1 then raise exception 'sources pending'; end if;
+  -- A past concert from a link a person sent is in the default (upcoming) list; nothing else past is.
+  select count(*) into n from public.admin_staging_list('pending', null, null, 'Pasad', true, 50, 0);
+  if n <> 1 then raise exception 'past link in the queue: %', n; end if;
+  select count(*) into n from public.admin_staging_list('pending', null, null, 'Antiguo', true, 50, 0);
+  if n <> 0 then raise exception 'a link older than 548 days must not be listed: %', n; end if;
+  select count(*) into n from public.admin_staging_list('pending', null, null, null, false, 50, 0);
+  if n <> 5 then raise exception 'every pending row without the upcoming filter: %', n; end if;
+  select count(*) into n from public.admin_sources() where name = 'Links de prueba' and pending = 1;
+  if n <> 1 then raise exception 'pending of the links source'; end if;
   select count(*) into n from public.admin_reports('open') where target_label like 'Usuaria%' and open_for_target = 1;
   if n <> 1 then raise exception 'reports'; end if;
 

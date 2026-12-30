@@ -231,8 +231,24 @@ describe('suggestion_imported', () => {
     });
   });
 
-  it('not once the concert started; never also as «new concert of what you follow»', () => {
-    expect(build({ user: user({ suggestedEvents: [imported] }), now: new Date('2026-11-21T21:00:00Z') })).toEqual([]);
+  it('a concert that already happened: «Ya puedes subir tus momentos de {Artista}», to the uploader', () => {
+    const after = new Date('2026-11-22T11:00:00Z');
+    const notices = build({ user: user({ suggestedEvents: [imported] }), now: after });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      type: 'suggestion_imported',
+      // The key of «Ya está»: never both for one concert.
+      dedupeKey: 'suggestion_imported:s1',
+      title: 'Ya puedes subir tus momentos de Frisbi',
+      body: 'El concierto del sábado 21 de noviembre en Fun Club que nos pasaste ya está en Live Space. Toca para subir tus fotos y vídeos.',
+      route: '/tabs/upload?event=s1',
+      expiresAt: null,
+    });
+    // Nothing to ask once they uploaded to it.
+    expect(build({ user: user({ suggestedEvents: [imported], uploadedEventIds: new Set(['s1']) }), now: after })).toEqual([]);
+  });
+
+  it('never also as «new concert of what you follow»', () => {
     const follows = [{ artistId: 'artist-frisbi', venuePlaceId: null, festivalId: null, createdAt: '2026-09-01T00:00:00Z' }];
     const fresh = { ...imported, announcedAt: '2026-11-12T08:00:00Z' };
     const notices = build({ user: user({ follows, suggestedEvents: [fresh] }), now, newEvents: [fresh] });

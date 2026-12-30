@@ -206,6 +206,30 @@ export const suggestionImportedNotice = (profileId: string, event: EventInfo, ti
 };
 
 /**
+ * The same, for a concert that already happened: they sent its link to upload
+ * what they recorded, so the notice opens the uploader on that concert. Same
+ * dedupe key as «Ya está»: whoever heard it before the concert is not told
+ * again after it.
+ */
+export const suggestedPastNotice = (profileId: string, event: EventInfo, timezone: string): Notice => {
+  const place = placeOf(event);
+  return {
+    type: 'suggestion_imported',
+    profileId,
+    dedupeKey: dedupeKey('suggestion_imported', event.id),
+    title: `Ya puedes subir tus momentos de ${subjectOf(event)}`,
+    body: `El concierto del ${dateLabel(event.startsAt, timezone)}${place ? ` en ${place}` : ''} que nos pasaste ya está en Live Space. Toca para subir tus fotos y vídeos.`,
+    route: `/tabs/upload?event=${event.id}`,
+    channel: 'conciertos',
+    priority: 'normal',
+    ttlSeconds: 24 * 3600,
+    eventIds: [event.id],
+    window: WINDOWS.suggestion_imported,
+    expiresAt: null,
+  };
+};
+
+/**
  * «Ya está» for a venue or an artist this person sent (their website, Spotify,
  * Instagram…) that the admin has just added. Same switch as a concert
  * (suggestion_imported); one notice per venue or artist.
@@ -316,8 +340,11 @@ export const buildCandidates = (input: CandidateInput): Notice[] => {
   const suggested = new Set<string>();
   for (const event of user.suggestedEvents) {
     suggested.add(event.id);
-    if (new Date(event.startsAt).getTime() <= now.getTime()) continue;
-    notices.push(suggestionImportedNotice(user.profileId, event, timezone));
+    if (new Date(event.startsAt).getTime() > now.getTime()) {
+      notices.push(suggestionImportedNotice(user.profileId, event, timezone));
+    } else if (!user.uploadedEventIds.has(event.id)) {
+      notices.push(suggestedPastNotice(user.profileId, event, timezone));
+    }
   }
   for (const profile of user.suggestedProfiles) notices.push(suggestedProfileNotice(user.profileId, profile));
 

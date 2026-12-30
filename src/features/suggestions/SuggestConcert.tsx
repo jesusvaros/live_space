@@ -236,8 +236,8 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
             <h3 className="m-0 font-display text-2xl font-bold text-app-ink">¡Recibido!</h3>
             <p className="m-0 text-sm text-[#c9c5bd]">
               {alreadySent ? 'Ya nos habías pasado este link. ' : ''}
-              Gracias. Lo miramos en el próximo repaso de conciertos, una vez al día. Si es un concierto por venir, lo
-              añadimos y te avisamos; si no sabemos leer la página, lo revisamos a mano.
+              Gracias. Lo miramos en el próximo repaso de conciertos, una vez al día. Si es un concierto, por venir o
+              ya pasado, lo añadimos y te avisamos; si no sabemos leer la página, lo revisamos a mano.
             </p>
             <p className="m-0 text-sm text-white/55">Vuelve aquí cuando quieras: verás cómo va tu link.</p>
             <button

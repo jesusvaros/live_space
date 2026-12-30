@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { NormalizedEvent } from '../types/domain';
-import { decideByConfidence, type DecisionContext } from './confidenceDecision';
+import {
+  buildDecisionContext,
+  decideByConfidence,
+  earliestStart,
+  PAST_LINK_MAX_AGE_MS,
+  type DecisionContext,
+} from './confidenceDecision';
 
 const eventAt = (confidence: number): NormalizedEvent => ({
   canonicalName: 'Zahara en La Riviera',
@@ -77,6 +83,30 @@ describe('deterministic staging decisions', () => {
     expect(
       decideByConfidence({ ...eventAt(0.99), canonicalName: 'Real Madrid - Liga Endesa Jornada 7' }, context),
     ).toMatchObject({ reviewStatus: 'rejected', reasons: ['non-music'] });
+  });
+
+  it('a link sent by a person may be of a concert up to 18 months old; an agenda never', () => {
+    const now = new Date('2026-12-30T10:00:00Z');
+    const record = { source_event_id: 'evt-1', extracted_starts_at: '2026-10-10T18:00:00.000Z', extracted_date_text: null };
+    const agenda = { metadata: { structuredDataVerified: true } };
+    const links = { metadata: { structuredDataVerified: true, userSuggestions: true } };
+
+    expect(earliestStart(agenda, now)).toEqual(now);
+    expect(earliestStart(links, now).getTime()).toBe(now.getTime() - PAST_LINK_MAX_AGE_MS);
+
+    // eventAt() starts on 2026-10-10: almost three months before `now`.
+    expect(decideByConfidence(eventAt(0.99), buildDecisionContext(record, agenda, now))).toMatchObject({
+      reviewStatus: 'rejected',
+      reasons: ['past-event'],
+    });
+    expect(decideByConfidence(eventAt(0.99), buildDecisionContext(record, links, now))).toMatchObject({
+      reviewStatus: 'approved',
+      shouldPublish: true,
+    });
+    expect(decideByConfidence(eventAt(0.92), buildDecisionContext(record, links, now)).reasons).toEqual(['trusted-source-rule']);
+    expect(
+      decideByConfidence({ ...eventAt(0.99), startsAt: '2025-06-01T20:00:00.000Z' }, buildDecisionContext(record, links, now)),
+    ).toMatchObject({ reviewStatus: 'rejected', reasons: ['past-event'] });
   });
 
   it('never publishes a venue ad, even a row approved earlier and decided without context', () => {

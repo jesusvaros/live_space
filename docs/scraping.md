@@ -452,7 +452,8 @@ en 1.000.
 `npm run scrape:triage` limpia la cola con las reglas R1–R6 (simulación por
 defecto; `-- --apply` escribe, `-- --with-r6` incluye R6 y `-- --list` imprime
 lo aprobado y lo que queda en revisión): R1 clave ya publicada y R2 copia
-antigua de una clave pendiente → `merged`; R3 pasada y R4 no musical →
+antigua de una clave pendiente → `merged`; R3 pasada (un link de una persona
+solo cuando tiene más de 18 meses, ver «Conciertos ya pasados») y R4 no musical →
 `rejected`; R5 regla de fuente fiable y R6 sesión o festival de un solo artista
 (nunca la serie propia de la sala) → `approved`. Las filas que quedan en revisión
 reciben la normalización anclada a su captura.
@@ -500,14 +501,44 @@ callejón sin salida:
 | `pending` | «En cola»: lo miramos en el próximo repaso, una vez al día |
 | `review` | «En revisión»: lo revisamos a mano y te avisamos (dice si era una sala, un artista o un perfil) |
 | `imported` / `duplicate` | «Añadido» / «Ya estaba», con enlace al concierto, la sala o el artista |
-| `failed` con `past-event` | «No ha entrado»: el concierto ya ha pasado y solo traemos los que están por venir |
+| `failed` con `event-too-old` | «No ha entrado»: el concierto es de hace más de un año y medio y tan atrás no llegamos |
 | `failed` (resto) | «No ha entrado»: no pudimos leer la página; que pruebe con la página del concierto |
 
 Se llega desde Explorar (búsqueda sin resultados) y desde Subir («No encuentro
-mi concierto», última tarjeta del carrusel). **Límite conocido:** un link a un
-concierto ya pasado acaba en `failed` (`decideExtraction`, `past-event`) y el
-procesado de staging también descarta lo pasado; quien quiere subir vídeos de
-un concierto antiguo que no está en el catálogo no tiene hoy camino propio.
+mi concierto», última tarjeta del carrusel).
+
+**Conciertos ya pasados.** Quien estuvo en un concierto que no tenemos lo añade
+igual que uno por venir: con el link de sus entradas. No hay otro camino (nadie
+crea conciertos a mano: duplicados). Reglas:
+
+- Solo los **links que manda la gente**. Las dos fuentes de sugerencias
+  (`metadata.userSuggestions`) aceptan conciertos de hasta **18 meses atrás**
+  (`PAST_LINK_MAX_AGE_MS`, 548 días, y `earliestStart` en
+  `src/pipeline/confidenceDecision.ts`). El scraping de agendas sigue trayendo
+  solo lo que está por venir, y de un link que resulta ser una agenda también
+  se preparan solo los conciertos futuros: no importamos historia en bloque.
+- Más antiguo que eso → `failed` con `event-too-old` (`decideExtraction`); en
+  staging, `rejected` con `past-event`, como cualquier otra fuente.
+- El resto es el camino de siempre: misma confianza (taquilla conocida →
+  se publica solo; lo demás → revisión humana) y **la misma deduplicación**
+  (`dedupeEvent` con `eventIdentity`: link, id de la fuente, y sala + día +
+  nombre sin sellos), así que el link de un concierto que ya teníamos acaba en
+  `duplicate` apuntando a él, no en un segundo concierto.
+- La cola de revisión del admin (`admin_staging_list`, `admin_staging_summary`,
+  `admin_sources`) solo enseñaba lo que está por venir; desde la migración
+  `20261231220000` enseña también las filas pasadas de las fuentes de
+  sugerencias (548 días), para que un link de una taquilla de autoservicio no
+  espere sin que nadie lo vea. Prueba local: `supabase/tests/super_admin.sql`.
+- Publicado, es un concierto pasado como los que pasaron estando ya en el
+  catálogo: tiene su página, sale en «Conciertos pasados» de la sala y de sus
+  artistas y en el buscador de Subir (`search_upload_concerts`), y no entra en
+  la agenda, en «Lo que sigues» ni en el sitio público, que filtran por fecha.
+  Subir no mira la fecha (`reserve_media_upload`).
+- Quien lo mandó recibe «Ya puedes subir tus momentos de {artista}», que abre
+  Subir con ese concierto (docs/notificaciones.md).
+- Límite: muchas taquillas retiran la página (404) o su JSON-LD al acabar el
+  concierto. Entonces el link acaba en `failed` o en revisión, como cualquier
+  página que no sabemos leer.
 
 **Cualquier link** (migración `20261125003000`; el formulario no cambia). La
 gente pega lo que tiene a mano: la página de entradas, pero también la web de
@@ -588,7 +619,8 @@ lanza con `--apply` justo después del scraping:
      OpenGraph solo aporta título e imagen para quien revise: **nunca basta para
      publicar**.
    - Resultado:
-     - concierto completo (nombre, fecha, sala) y futuro → se prepara en
+     - concierto completo (nombre, fecha, sala), por venir o de los últimos
+       18 meses («Conciertos ya pasados») → se prepara en
        `staging_events` con la misma forma que el resto de fuentes
        (`buildStagingRow`; `source_event_id` = página canónica; enlace de venta
        y precios en el `payload` para `extractOffer`) → `review` con
@@ -600,7 +632,7 @@ lanza con `--apply` justo después del scraping:
      - sin JSON-LD, sin fecha o sin sala, fuera de España o aplazado →
        `review` (en `error`, el motivo y el título OG);
      - el JSON-LD describe otra cosa (una portada, un listado), cancelado,
-       solo online o ya pasado → `failed`.
+       solo online o de hace más de 18 meses (`event-too-old`) → `failed`.
 
    **`classifyPage`** (nunca en taquillas, `TICKET_PLATFORM_HOSTS`: una página
    de DICE o Entradium sin evento es un evento que no supimos leer):

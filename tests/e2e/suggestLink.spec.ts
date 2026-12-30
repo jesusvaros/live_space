@@ -12,7 +12,7 @@ const json = (route: Route, body: unknown) =>
 
 const LINKS = [
   { id: 'l1', url: 'https://salax.es/agenda/concierto-13-nov', url_host: 'salax.es', status: 'review', kind: 'event', error: 'no-structured-data', result_event_id: null, result_venue_place_id: null, result_artist_id: null, created_at: '2026-12-29T10:00:00Z' },
-  { id: 'l2', url: 'https://dice.fm/event/viejo', url_host: 'dice.fm', status: 'failed', kind: 'event', error: 'past-event', result_event_id: null, result_venue_place_id: null, result_artist_id: null, created_at: '2026-12-28T10:00:00Z' },
+  { id: 'l2', url: 'https://dice.fm/event/viejo', url_host: 'dice.fm', status: 'failed', kind: 'event', error: 'event-too-old', result_event_id: null, result_venue_place_id: null, result_artist_id: null, created_at: '2026-12-28T10:00:00Z' },
 ];
 
 test('uploading, the concert is not there: paste its link and see how the ones sent are going', async ({ page }) => {
@@ -34,7 +34,7 @@ test('uploading, the concert is not there: paste its link and see how the ones s
   const mine = sheet.getByTestId('my-links');
   await expect(mine).toContainText('salax.es/agenda/concierto-13-nov');
   await expect(mine).toContainText('Lo revisamos a mano y te avisamos.');
-  await expect(mine).toContainText('Ese concierto ya ha pasado');
+  await expect(mine).toContainText('Ese concierto es de hace más de un año y medio');
   await page.screenshot({ path: 'test-results/suggest-link-tus-links.png' });
 
   await sheet.getByPlaceholder('https://').fill('https://entradium.com/events/concierto-cartuja');

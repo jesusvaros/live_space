@@ -3,7 +3,7 @@ import { normalizeStagingEvent } from '../normalize/normalizeEvent.js';
 import type { NormalizedEvent } from '../types/domain.js';
 import type { ScrapeSource, StagingEventRecord } from '../types/scrape.js';
 import { Logger } from '../utils/logger.js';
-import { buildDecisionContext, decideByConfidence } from './confidenceDecision.js';
+import { buildDecisionContext, decideByConfidence, isPastForContext } from './confidenceDecision.js';
 import { isNonConcertTitle } from './nonConcertFilter.js';
 
 export type TriageRule = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6';
@@ -45,7 +45,8 @@ export const stagingKey = (row: Pick<StagingEventRecord, 'source_id' | 'source_e
 /**
  * Rules applied in order to pending staging rows; the first match wins.
  * R1 key already published → merged; R2 older copy of a pending key → merged;
- * R3 past event (dated against the capture) → rejected; R4 non-music → rejected;
+ * R3 past event (dated against the capture; a link sent by a person may be
+ * up to 18 months old, see earliestStart) → rejected; R4 non-music → rejected;
  * R5 trusted structured source → approved; R6 same as R5 for a session or
  * festival with exactly one artist → approved, only when `includeR6`.
  */
@@ -81,7 +82,7 @@ export const planTriage = (
 
     const { normalizedEvent } = normalizeStagingEvent(row, source);
     const context = buildDecisionContext(row, source, now);
-    if (normalizedEvent.startsAt && new Date(normalizedEvent.startsAt).getTime() < now.getTime()) {
+    if (isPastForContext(normalizedEvent.startsAt, context)) {
       return decide('R3', 'rejected', normalizedEvent);
     }
     if (isNonConcertTitle(normalizedEvent.canonicalName)) return decide('R4', 'rejected', normalizedEvent);
