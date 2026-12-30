@@ -278,9 +278,14 @@ Qué hace cada sello (`sourceStatusAction`, `upsertEvents.ts`):
 | --- | --- | --- |
 | cancelado, suspendido, anulado | se limpia | `status = 'cancelled'`, `cancelled_at` |
 | aplazado, pospuesto | se limpia | «APLAZADO · fecha por confirmar»: `date_tbc`, `postponed_from` |
-| sold out, entradas agotadas | se limpia | nada: el esquema no tiene dónde guardar «agotado» |
+| sold out, entradas agotadas, sarrerak agortuta | se limpia | `sold_out = true` (`soldOutUpdates`); el scraper nunca lo desmarca |
 | nueva fecha | se limpia | nada: la fecha del listado ya es la nueva |
+| últimas entradas, cambio de sala | se limpia | nada |
+| 2ª fecha, segunda fecha, bigarren eguna | se limpia | nada: la fecha ya distingue las dos noches |
 | próximamente | se limpia | nada |
+
+Los sellos salen uno tras otro aunque no estén al final: «Haze Sold Out - 2ª
+fecha» es «Haze», agotado.
 
 Cancelar y aplazar se hacen en la base de datos, con
 `apply_source_event_status(event, status)` (solo `service_role`): los mismos
@@ -292,6 +297,83 @@ la llamada falla, el concierto se publica igual y queda en el log.
 Como el nombre limpio es el mismo con cualquier sello, la deduplicación por
 sala, inicio y nombre encuentra el concierto que ya existía y el cambio de
 estado cae sobre él en vez de crear otro.
+
+## Qué concierto es una captura (identidad)
+
+Una sala que cambia el título cambia también la página: Sala Pandora pasó
+«Haze 2ª fecha» a «Haze Sold Out - 2ª fecha», con otra URL, y el concierto del
+18 de diciembre se publicó dos veces. Lo mismo con un cartel que crece («Super
+Indies» → «Super Indies + Dj Coco») o una errata corregida. La URL y el id de
+la fuente no bastan, y el título tal cual tampoco.
+
+`dedupeEvent` busca el concierto en este orden:
+
+1. **URL de la fuente** (`source_url`). Salvo que la URL sea un listado: dos
+   capturas de la misma fuente con la misma URL y distinto `source_event_id`
+   son entradas distintas de esa página (`sharesOnlyTheListing`). Sin esto,
+   diez conciertos de Garaje Beat Club se leyeron como «PRESBICIA».
+2. **Id de la fuente** (`source_id` + `source_external_id`).
+3. **Captura anterior**: `staging_events` recuerda con qué concierto se publicó
+   cada entrada de la fuente. Sirve cuando el evento ya tiene otra URL (la
+   página se renombró y la antigua sigue en pie) o cuando dos gemelos se
+   fusionaron. Solo vale para el mismo día.
+4. **Sala, inicio y nombre** (`src/dedupe/eventIdentity.ts`,
+   `matchSameConcert`), sobre el nombre sin sellos, tildes ni signos
+   (`eventIdentityName`):
+   - mismo inicio (o el mismo día si uno está «hora por confirmar») y el mismo
+     nombre, o un nombre que contiene todas las palabras del otro («JP Harris»
+     y «JP Harris & The Tough Choices»), o casi las mismas letras (≥ 0,82);
+   - el mismo día a otra hora, solo si el nombre es prácticamente idéntico
+     (≥ 0,94).
+
+No se juntan dos conciertos de una sala a la misma hora con nombres sin
+relación (las salas de Jamboree), ni dos pases de un espectáculo el mismo día
+(«Cállese Señora» a las 12:30 y «Cállese Señora Noche» a las 21:00), ni una
+banda que sustituye a otra en el mismo hueco.
+
+Cuando el concierto se reconoce por el punto 4 y la captura es de la fuente que
+lo creó, el evento **sigue a su fuente** (`renameUpdates`): toma el nombre
+nuevo y la página y el id que la fuente usa ahora, y la siguiente captura lo
+encuentra por ellos. Un nombre editado por un gestor no se toca, y un concierto
+con página propia no la cambia por la del listado.
+
+### Duplicados
+
+`public.event_identity_name(name)` es el mismo nombre de identidad en SQL. Esta
+consulta lista los conciertos publicados dos veces; debe devolver cero filas:
+
+```sql
+select a.id, a.name, b.id, b.name, a.starts_at
+from public.events a
+join public.events b
+  on b.venue_place_id = a.venue_place_id
+ and a.id < b.id
+ and (a.starts_at at time zone a.timezone)::date = (b.starts_at at time zone b.timezone)::date
+cross join lateral (
+  select public.event_identity_name(a.name) as ak, public.event_identity_name(b.name) as bk
+) k
+where ((a.starts_at = b.starts_at or a.time_tbc or b.time_tbc) and (
+        k.ak = k.bk
+        or string_to_array(k.ak, ' ') <@ string_to_array(k.bk, ' ')
+        or string_to_array(k.bk, ' ') <@ string_to_array(k.ak, ' ')
+        or extensions.similarity(k.ak, k.bk) >= 0.6))
+   or extensions.similarity(k.ak, k.bk) >= 0.8;
+```
+
+El 30-12-2026 devolvía 11 parejas, todas reales. Otras 4 se encontraron a mano:
+dos con el mismo hueco y otro nombre (la sala retiró una página el día que
+apareció la otra) y dos de Dabadaba, que lista como propios los conciertos que
+promueve en Kafe Antzokia. La migración `20261231200000` fusionó las 15.
+
+`public.merge_events(merged, into, adopt, reason)` (solo `service_role`)
+fusiona dos conciertos: pasa al que se queda los planes y «Voy», guardados,
+momentos y sus archivos, setlist, QR, merch y pedidos, avisos, historial,
+denuncias, las rutas de las notificaciones ya enviadas y las capturas del
+scraper, sin repetir lo que ya tenía; con `adopt` toma además el nombre, la
+página y el cartel del que se va (cuando ese es el que la fuente muestra hoy).
+Queda anotado en `event_merges` (id y `share_tag` del que se fue). La app aún
+no redirige un enlace antiguo al concierto que queda. Prueba:
+`supabase/tests/merge_events.sql`.
 
 ## Conciertos sin hora («hora por confirmar»)
 
