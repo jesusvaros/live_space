@@ -66,6 +66,7 @@ const MerchOrder = page(() => import('./pages/MerchOrder'), false);
 const MerchOrders = page(() => import('./pages/MerchOrders'), false);
 const SavedPhotos = page(() => import('./pages/SavedPhotos'), false);
 const Friends = page(() => import('./pages/Friends'), false);
+const Activity = page(() => import('./pages/Activity'), false);
 const MerchManage = page(() => import('./pages/MerchManage'), false);
 const Profile = page(() => import('./pages/Profile'));
 const Discover = page(() => import('./pages/Discover'));
@@ -327,6 +328,7 @@ const AppRoutes = () => {
           <Route path="/pedidos" element={<RequireAuth>{deferredPage(<MerchOrders />)}</RequireAuth>} />
           <Route path="/guardadas" element={<RequireAuth>{deferredPage(<SavedPhotos />)}</RequireAuth>} />
           <Route path="/amigos" element={<RequireAuth>{deferredPage(<Friends />)}</RequireAuth>} />
+          <Route path="/actividad" element={<RequireAuth>{deferredPage(<Activity />)}</RequireAuth>} />
           <Route path="/pedidos/:id" element={<RequireAuth>{deferredPage(<MerchOrder />)}</RequireAuth>} />
           <Route path="/gestion/estadisticas" element={<RequireAuth>{deferredPage(<GestionEstadisticas />)}</RequireAuth>} />
           {/* Privacy policy, terms, account deletion, moments licence: bundled, no account needed. */}

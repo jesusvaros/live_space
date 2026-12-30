@@ -20,6 +20,7 @@ raíz son históricos y no se aplican al piloto.
 | Festivales | `festivals` (edición con fechas y recinto), `events.festival_id` y `events.room` (escenario) |
 | Alta de conciertos | `event_proposals` (concierto propuesto por un artista a una sala) |
 | Mapa | `hidden_map_subjects` (artistas y salas que cada persona ocultó de su mapa) |
+| Actividad | `activity_state` (cuándo abrió cada persona «Actividad» por última vez; la lista sale de `get_activity()`, sin tabla propia) |
 | Borrado de cuenta | `media_deletion_queue` (archivos de R2/Cloudinary por borrar; solo `service_role`) y `delete_my_account()` |
 
 ## Ocultos del mapa
