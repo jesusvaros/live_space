@@ -707,7 +707,7 @@ const Upload: React.FC = () => {
     setShowScanner(false);
     track('qr_scan', { source: 'upload_button', valid: Boolean(target) });
     if (!target) {
-      setError('Código QR no válido.');
+      setError('Este QR no es de Live Space. El de tu entrada no vale: busca el concierto por su nombre.');
       return;
     }
     try {
@@ -832,7 +832,7 @@ const Upload: React.FC = () => {
           : candidatesLoading
             ? 'Buscando conciertos…'
             : items.length
-              ? 'No lo reconocemos: búscalo o escanea su QR.'
+              ? 'No lo reconocemos: búscalo por su nombre.'
               : 'Lo detectamos por la hora y el lugar de tus fotos.';
 
   return (
@@ -929,7 +929,7 @@ const Upload: React.FC = () => {
               </label>
               <button
                 type="button"
-                aria-label="Escanear el QR del concierto"
+                aria-label="Escanear el QR del cartel de la sala"
                 onClick={() => setShowScanner(true)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-app-line bg-app-surface text-app-ink"
               >
@@ -1212,6 +1212,9 @@ const Upload: React.FC = () => {
                 Cerrar
               </button>
             </div>
+            <p className="m-0 text-sm text-white/60">
+              Es el QR del cartel de Live Space que hay en la sala, no el de tu entrada. Sin cartel, busca el concierto por su nombre.
+            </p>
             <QrScanner onDetected={handleQrDetected} />
           </div>
         </Content>

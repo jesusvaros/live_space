@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import AuthPanel from '../../auth/AuthPanel';
 import { rememberReturnTo } from '../../auth/returnTo';
-import { IconChevronRight, IconTicket } from '../../components/icons';
+import { IconCheckCircle, IconChevronRight, IconClock, IconEye, IconInfo, IconTicket } from '../../components/icons';
 import { Modal, Spinner } from '../../components/ui/AppPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
 import { normalizeSuggestionUrl } from '../../shared/suggestions/url';
 import {
   hasSuggestDraft,
+  linkStatusCopy,
+  listMyLinkSuggestions,
   saveSuggestDraft,
   sendEventLinkSuggestion,
   takeSuggestDraft,
+  type LinkStatusCopy,
+  type MyLinkSuggestion,
   type SuggestResult,
 } from './suggestEventLink';
 
@@ -45,6 +49,56 @@ const RESULT_ERRORS: Partial<Record<SuggestResult, string>> = {
 
 type Step = 'form' | 'auth' | 'done';
 
+// Each state has its own shape (docs/diseno.md: shapes, not colours).
+const SHAPE: Record<LinkStatusCopy['shape'], React.FC<{ size?: number; className?: string }>> = {
+  clock: IconClock,
+  eye: IconEye,
+  check: IconCheckCircle,
+  cross: IconInfo,
+};
+
+const shortLink = (link: MyLinkSuggestion) => {
+  const path = link.url.replace(/^https?:\/\/(www\.)?/i, '').slice(link.host.length);
+  return `${link.host}${path.length > 28 ? `${path.slice(0, 27)}…` : path}`;
+};
+
+/** «Tus links»: what became of what they sent, so a link is never a dead end. */
+const MyLinks: React.FC<{ links: MyLinkSuggestion[]; onGo: (to: string) => void }> = ({ links, onGo }) => {
+  if (links.length === 0) return null;
+  return (
+    <section aria-label="Tus links" className="border-t border-app-line pt-4" data-testid="my-links">
+      <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-white/55">Tus links</h4>
+      <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+        {links.map(link => {
+          const copy = linkStatusCopy(link);
+          const Shape = SHAPE[copy.shape];
+          return (
+            <li key={link.id} className="flex gap-3 border border-app-line bg-app-surface px-3 py-2.5">
+              <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center border border-app-line text-app-ink">
+                <Shape size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] text-white/55">{shortLink(link)}</span>
+                <span className="block text-sm font-bold text-app-ink">{copy.label}</span>
+                <span className="block text-[13px] leading-snug text-[#c9c5bd]">{copy.detail}</span>
+                {copy.to && copy.toLabel ? (
+                  <button
+                    type="button"
+                    onClick={() => onGo(copy.to as string)}
+                    className="mt-1 min-h-9 text-sm font-semibold text-app-ink underline underline-offset-4"
+                  >
+                    {copy.toLabel}
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+};
+
 type SuggestConcertSheetProps = {
   isOpen: boolean;
   onOpen: () => void;
@@ -62,6 +116,8 @@ export const searchHintNote = (hint: string | undefined): string => {
 export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen, onOpen, onClose, hint }) => {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const [links, setLinks] = useState<MyLinkSuggestion[]>([]);
   const [url, setUrl] = useState('');
   const [step, setStep] = useState<Step>('form');
   const [sending, setSending] = useState(false);
@@ -84,6 +140,27 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
     setStep('form');
     onOpen();
   }, [user]);
+
+  // What became of the links they already sent; again after sending one.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!isOpen || !userId) {
+      setLinks([]);
+      return;
+    }
+    let cancelled = false;
+    void listMyLinkSuggestions().then(rows => {
+      if (!cancelled) setLinks(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, userId, step]);
+
+  const go = (to: string) => {
+    onClose();
+    navigate(to);
+  };
 
   const reset = () => {
     setUrl('');
@@ -159,8 +236,10 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
             <h3 className="m-0 font-display text-2xl font-bold text-app-ink">¡Recibido!</h3>
             <p className="m-0 text-sm text-[#c9c5bd]">
               {alreadySent ? 'Ya nos habías pasado este link. ' : ''}
-              Gracias. Lo buscaremos en el próximo repaso de conciertos y te avisamos.
+              Gracias. Lo miramos en el próximo repaso de conciertos, una vez al día. Si es un concierto por venir, lo
+              añadimos y te avisamos; si no sabemos leer la página, lo revisamos a mano.
             </p>
+            <p className="m-0 text-sm text-white/55">Vuelve aquí cuando quieras: verás cómo va tu link.</p>
             <button
               type="button"
               onClick={close}
@@ -198,7 +277,8 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
             <div>
               <h3 className="m-0 font-display text-2xl font-bold text-app-ink">¿Qué concierto falta?</h3>
               <p className="m-0 mt-1.5 text-sm text-[#c9c5bd]">
-                Pega el link de la página donde se venden las entradas: la web de la sala, Entradium, DICE…
+                Pega el link de la página donde se venden las entradas: la web de la sala, Entradium, DICE… Si no lo
+                reconocemos solos, lo revisamos a mano.
               </p>
               {note && !restoredNote && hint ? (
                 <p className="m-0 mt-2 text-sm text-white/55">
@@ -233,6 +313,7 @@ export const SuggestConcertSheet: React.FC<SuggestConcertSheetProps> = ({ isOpen
               {sending ? <Spinner className="h-4 w-4" /> : null}
               Enviar
             </button>
+            <MyLinks links={links} onGo={go} />
           </form>
         )}
       </div>
