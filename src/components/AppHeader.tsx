@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import AppBrand from './AppBrand';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
+import ActivityBell from '../features/activity/ActivityBell';
 import { useAuth } from '../contexts/AuthContext';
 
 export type AppHeaderProps = {
@@ -90,6 +91,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title, rightSlot, showBack }) => 
               </svg>
             </button>
           )}
+          {title ? null : <ActivityBell />}
           {rightSlot}
         </div>
       </div>

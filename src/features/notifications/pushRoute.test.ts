@@ -14,6 +14,8 @@ describe('pushRoute (where a tapped notification may go)', () => {
       '/sala/sala-el-sol',
       '/artista/morat',
       '/event/1?from=push',
+      '/actividad',
+      '/profile/00000000-0000-4000-8000-00000000000b',
     ]) {
       expect(pushRoute({ route })).toBe(route);
     }

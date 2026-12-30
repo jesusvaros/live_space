@@ -44,6 +44,39 @@ inventada, ni «Ahora»).
   peticiones propias: usa los conciertos que Inicio ya ha cargado).
 - **Festival**: cartel por noche, escenario y hora.
 
+## Actividad
+
+La campana de la barra superior (solo con sesión) abre `/actividad`: lo que ha
+pasado a tu alrededor en los últimos 30 días, lo más reciente primero. Es el
+motivo para abrir la app entre concierto y concierto. Código en
+`src/features/activity/` y `src/pages/Activity.tsx`; datos de `get_activity()`
+(migración `20261231101100_activity_inbox.sql`).
+
+| Fila | Texto | Abre |
+| --- | --- | --- |
+| Te siguen | «**Luis** ha empezado a seguirte» + «Seguir también» si aún no le sigues | su perfil |
+| ♥ en un momento tuyo (una fila por momento) | «**A Luis y 2 más** les ha gustado tu momento de Rels B» | el momento |
+| «Voy» de gente que sigues (una fila por concierto) | «**Ana y Luis** van a Morat»; «también van» si tú vas | el concierto |
+| Momentos de alguien que sigues (por persona y concierto) | «**Ana** ha subido 3 momentos de Rels B» | el momento o el concierto |
+| Momentos del público en un concierto al que fuiste | «12 momentos nuevos de Rels B» | el concierto |
+
+- **Qué es nuevo.** La campana lleva un marcador cuadrado con el número («3»,
+  «9+») y la página separa «Nuevo» de «Antes». Tener la lista a la vista algo
+  más de un segundo la marca como leída (`mark_activity_seen()`, tabla
+  `activity_state`: una fila por persona con la última visita).
+- **Qué tipo de novedad es** lo dice el glifo cuadrado sobre la cara (persona,
+  ♥, calendario, cámara), no un color.
+- **No se escribe nada cuando pasan las cosas**: la lista se lee de `follows`,
+  `post_likes`, `event_attendance` y `posts`. No hay forma nueva de mandarle
+  nada a nadie, así que no hay nada que moderar ni que limitar.
+- **Privacidad**, igual que en el resto de la app: quien te ha bloqueado o a
+  quien has bloqueado no sale; un perfil privado tampoco; los «Voy» solo de
+  gente que sigues que comparte sus planes («Tus planes» ≠ «nadie») y solo de
+  conciertos publicados por venir; los momentos solo publicados.
+- **Peso.** La campana pregunta cuando la pantalla ya está quieta y la
+  respuesta se guarda 3 minutos: abrir la página después no pide nada.
+- Sin la migración aplicada la campana sale sin marcador y la página vacía.
+
 ## Ajustes
 
 El engranaje de Perfil abre `/ajustes`: grupos de filas con icono, título, valor

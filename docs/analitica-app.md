@@ -71,6 +71,9 @@ error, nunca el mensaje), `notificationType`.
 | `qr_scan` | `source` (`home_button`, `upload_button`, `link`), `valid` | ScanConcertFab, Upload |
 | `setlist_proposed` | `status` (`pending` \| `approved`), `songs` | setlistProposals.ts |
 | `share_link` | `kind` (`event`, `post`, `wrapped`, `qr_poster`), `method` (`share`, `copy`, `download`) | ShareSheet, Wrapped, EventQr |
+| `activity_bell_tapped` | `unread` | campana de la barra superior (`ActivityBell`) |
+| `activity_opened` | `items`, `unread` | «Actividad» (`/actividad`), una vez al cargar |
+| `activity_item_opened` | `kind` (`follow`, `like`, `going`, `moment`, `crowd`), `unread` | toque en una fila de «Actividad» |
 
 La tabla `public.analytics_events`, la RPC, la purga a 13 meses y las funciones
 `analytics.*` del panel: [Analíticas](/analiticas).

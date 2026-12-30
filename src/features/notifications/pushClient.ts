@@ -47,7 +47,7 @@ export const pushTokens = createSupabasePushTokens({
 export const askPolicy = createAskPolicy({ cooldownDays: 14, storageKey: 'live_space.push.declined_at' });
 
 /** Paths a tapped notification may open. Anything else is ignored. */
-export const PUSH_ROUTE_PREFIXES = ['/event/', '/concierto/', '/tabs/', '/pedidos/', '/sala/', '/artista/'] as const;
+export const PUSH_ROUTE_PREFIXES = ['/event/', '/concierto/', '/tabs/', '/pedidos/', '/sala/', '/artista/', '/actividad', '/profile/'] as const;
 
 export const pushRoute = (data: Record<string, unknown> | null | undefined) => routeFromData(data, PUSH_ROUTE_PREFIXES);
 
