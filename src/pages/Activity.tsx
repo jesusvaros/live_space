@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
-import { IconCalendar, IconCamera, IconHeartFilled, IconImage, IconUser } from '../components/icons';
+import { IconCalendar, IconCamera, IconCheckCircle, IconHeartFilled, IconImage, IconUser } from '../components/icons';
 import Avatar from '../components/ui/Avatar';
 import Button from '../components/ui/Button';
 import DetailHeader from '../components/ui/DetailHeader';
@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   activityLine,
   agoLabel,
+  canJoin,
   concertWhen,
   isUnread,
   unreadCount,
@@ -21,6 +22,7 @@ import {
 import { activityService } from '../features/activity/activity.service';
 import { useActivity } from '../features/activity/useActivity';
 import { track } from '../features/analytics/analytics';
+import { localAttendance, setAttendance } from '../features/events/attendanceSync';
 import FollowPersonButton from '../features/friends/FollowPersonButton';
 import { sizedImage, devicePixels } from '../media/imageSize';
 
@@ -69,13 +71,45 @@ const Thumb: React.FC<{ src: string | null; alt: string }> = ({ src, alt }) =>
     />
   ) : null;
 
+// «Yo también» on a plan of someone you follow: your own «Voy», from the list.
+// Once marked it is a line («Vas»), not a button: undoing it lives on the concert.
+const JoinButton: React.FC<{ eventId: string; userId: string; onJoined: () => void }> = ({ eventId, userId, onJoined }) => {
+  const [busy, setBusy] = useState(false);
+  const join = async () => {
+    setBusy(true);
+    track('activity_join_tapped');
+    const result = await setAttendance(eventId, userId, 'going', { source: 'activity' });
+    setBusy(false);
+    if (!result.ok) return;
+    activityService.markGoing(userId, eventId).catch(() => undefined);
+    onJoined();
+  };
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => void join()}
+      className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-app-ink px-4 text-[13px] font-semibold text-app-bg disabled:opacity-60"
+    >
+      Yo también
+    </button>
+  );
+};
+
 const Row: React.FC<{
   item: ActivityItem;
   events: Map<string, ActivityEvent>;
   unread: boolean;
   mySubjectId: string | null;
+  userId: string | null;
   onOpen: (href: string) => void;
-}> = ({ item, events, unread, mySubjectId, onOpen }) => {
+}> = ({ item: loaded, events, unread, mySubjectId, userId, onOpen }) => {
+  // Marked here, or on the concert a moment ago: the row says «también».
+  const [joined, setJoined] = useState(
+    () => loaded.kind === 'going' && Boolean(loaded.eventId) && localAttendance(loaded.eventId as string)?.status === 'going',
+  );
+  const item = joined && !loaded.iGo ? { ...loaded, iGo: true } : loaded;
+  const joinable = Boolean(userId) && canJoin(item, events);
   const line = activityLine(item, events);
   const event = item.eventId ? events.get(item.eventId) : undefined;
   const [relation, setRelation] = useState({ iFollow: item.iFollow, followsMe: true });
@@ -94,8 +128,14 @@ const Row: React.FC<{
           </span>
           <span className="mt-0.5 block truncate text-[12.5px] text-white/50">{detail}</span>
         </span>
-        {item.kind !== 'follow' ? <Thumb src={picture} alt="" /> : null}
+        {item.kind !== 'follow' && !joinable && !joined ? <Thumb src={picture} alt="" /> : null}
       </button>
+      {joinable && userId && item.eventId ? <JoinButton eventId={item.eventId} userId={userId} onJoined={() => setJoined(true)} /> : null}
+      {joined ? (
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-white/70">
+          <IconCheckCircle size={16} /> Vas
+        </span>
+      ) : null}
       {item.kind === 'follow' && mySubjectId && actor?.subjectId && !item.iFollow ? (
         <FollowPersonButton mySubjectId={mySubjectId} theirSubjectId={actor.subjectId} relation={relation} onChange={setRelation} />
       ) : null}
@@ -153,6 +193,7 @@ const Activity: React.FC = () => {
         events={activity?.events ?? new Map()}
         unread={unread}
         mySubjectId={profile?.subject_id ?? null}
+        userId={userId}
         onOpen={open(item, unread)}
       />
     ));

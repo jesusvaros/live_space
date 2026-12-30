@@ -37,6 +37,14 @@ export const activityService = {
     );
   },
 
+  /** «Yo también» tapped on a row: the saved copy says «también van» from now on. */
+  async markGoing(userId: string, eventId: string): Promise<void> {
+    const activity = await this.load(userId).catch(() => null);
+    if (!activity) return;
+    const items = activity.items.map(item => (item.kind === 'going' && item.eventId === eventId ? { ...item, iGo: true } : item));
+    setCached(cacheKey(userId), { ...activity, items }, { ttlMs: CACHE_MS });
+  },
+
   /** Everything on screen is read: the bell loses its marker at once. */
   async markSeen(userId: string, activity: Activity): Promise<void> {
     const seenAt = new Date().toISOString();

@@ -18,7 +18,7 @@ import { refreshInicioPersonal } from './hooks/useEventsList';
 // `attendanceVersion` before reading and `isFreshAttendanceRead` after tell.
 
 export type Attendance = AttendanceStatus | null;
-export type AttendanceSource = 'event' | 'suggestion' | 'qr' | 'upload';
+export type AttendanceSource = 'event' | 'suggestion' | 'qr' | 'upload' | 'activity';
 
 type Entry = {
   /** What the screens show. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activityLine,
   actorsLabel,
+  canJoin,
   agoLabel,
   concertWhen,
   isUnread,
@@ -84,6 +85,20 @@ describe('mapActivity', () => {
     expect(activityLine({ ...like, actors: [like.actors[0]], actorCount: 1 }, activity.events).text).toBe('le ha gustado tu momento de Morat');
     expect(activityLine({ ...moment, count: 1 }, activity.events)).toMatchObject({ text: 'ha subido un momento de Morat', href: '/tabs/post/p2' });
     expect(activityLine({ ...crowd, count: 1 }, activity.events).text).toBe('Un momento nuevo de Morat');
+  });
+});
+
+describe('canJoin', () => {
+  const { items, events } = mapActivity(payload);
+  const going = items[0];
+  const before = new Date('2026-12-11T12:00:00Z');
+
+  it('a plan of someone you follow that you have not joined and has not started', () => {
+    expect(canJoin({ ...going, iGo: false }, events, before)).toBe(true);
+    expect(canJoin(going, events, before)).toBe(false); // already going
+    expect(canJoin({ ...going, iGo: false }, events, new Date('2026-12-12T21:00:00Z'))).toBe(false); // started
+    expect(canJoin({ ...items[1], iGo: false }, events, before)).toBe(false); // a like
+    expect(canJoin({ ...going, iGo: false, eventId: 'missing' }, events, before)).toBe(false);
   });
 });
 
