@@ -41,6 +41,35 @@ resto son secundarias o van a «Más opciones».
   icono (micro, chincheta, bandera); el texto queda para lo que cambia
   («Lo sigues», la ciudad).
 
+## Señales de amigos dentro de las páginas
+
+Una sola pieza (`FriendsProof`) para concierto, sala y artista: caras
+redondas solapadas (máximo tres y «+n»), una línea y un chevrón. Sin caja ni
+color propio: la distinguen las caras. Toda la fila es un botón de 44 px que
+abre una hoja con la lista (`PeopleSheet`).
+
+- **Texto** (`socialProof.ts`): uno «Va Ana», dos «Van Ana y Luis», más «Van
+  Ana y 2 amigos más». Mismo patrón con «Fue / Fueron» (concierto pasado),
+  «La sigue(n)» (sala), «Le sigue(n)» (artista) y «Le(s) gusta a» (momento).
+  Siempre el nombre de pila.
+- **Concierto**: justo debajo del cartel y su ficha, encima de «12 van»; con
+  momentos, entre el cartel y el carrete. No va en la barra flotante de «Voy»:
+  esa barra solo lleva acciones.
+- **Sala y artista**: bajo los botones de seguir. La sala muestra además su
+  número real de seguidores.
+- **Momentos**: en el visor y en el carrete, una línea bajo el ♥ con dos caras
+  pequeñas («Les gusta a Ana y 2 amigos más»). En las rejillas, una marca en
+  la esquina inferior izquierda de la miniatura: una cara y un corazón
+  (formas, no color). El orden de los momentos no cambia: el carrete sigue
+  siendo el concierto en el orden en que pasó.
+- **`/amigos`**: las filas de concierto son las de toda la app (bloque
+  cuadrado de fecha, cartel, quién toca, hora · sala) con una segunda línea de
+  caras y «Van…». Campos y botones de esta página, de esquinas rectas; las
+  caras de personas, redondas.
+- **Peticiones**: una por página (`get_event_page` ya trae a los amigos,
+  `subject_social`, `get_amigos_page`); los ♥ de amigos se piden una vez por
+  lista y solo si algún momento tiene un ♥ que no es tuyo.
+
 ## Subir momentos: una pantalla y un slider
 
 Subir es **una sola pantalla** (`src/pages/Upload.tsx`, `/tabs/upload`) y su

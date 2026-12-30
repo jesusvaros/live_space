@@ -9,6 +9,8 @@ import { ReportMomentButton } from '../community';
 import { likesShown } from '../photos/likeCount';
 import { neighbourIndexes } from '../photos/photoAlbums';
 import { usePostLikes } from '../photos/usePostLikes';
+import FriendLikesLine from '../friends/FriendLikesLine';
+import { useFriendLikes } from '../friends/useFriendLikes';
 import { ExternalMomentCard } from '../socialImport';
 import {
   PHOTO_MS,
@@ -213,7 +215,15 @@ const ConcertReel: React.FC<ConcertReelProps> = ({
   const [burst, setBurst] = useState(0);
   // A finger resting on the picture holds a photo where it is.
   const [held, setHeld] = useState(false);
-  const { likedIds, ready: likesReady, signedIn, setLiked } = usePostLikes();
+  const { likedIds, ready: likesReady, signedIn, userId: viewerId, setLiked } = usePostLikes();
+
+  // «Le gusta a Ana y 2 amigos más» for the moment on screen: one request for
+  // the whole concert, none when nobody else liked anything (or signed out).
+  const likedMoments = useMemo(
+    () => items.map(item => ({ id: item.id, likes: item.moment.likes, likedByMe: item.moment.likedByMe === true })),
+    [items],
+  );
+  const friendLikes = useFriendLikes(viewerId, likedMoments);
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -830,6 +840,7 @@ const ConcertReel: React.FC<ConcertReelProps> = ({
             ) : null}
           </div>
         ) : null}
+        {active ? <FriendLikesLine likes={friendLikes.get(active.id)} className="pb-1.5" /> : null}
 
         {/* Film strip: every moment, a number where each song starts; then «Subir». */}
         <div className="flex items-center gap-2 pb-2 pt-1">

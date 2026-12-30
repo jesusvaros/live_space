@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Event, Profile, VenuePlace, PostWithSetlist, Artist } from '../lib/types';
 import { socialService } from '../services/social.service';
+import { friendsService, type Friend } from '../services/friends.service';
+import FriendsProof from '../features/friends/FriendsProof';
 import { useAuth } from '../contexts/AuthContext';
 import AppShell from '../components/AppShell';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
@@ -99,6 +101,8 @@ const VenueDetail: React.FC = () => {
   
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  // The people you follow who follow this venue (empty signed out).
+  const [friends, setFriends] = useState<Friend[]>([]);
   const [followersCount, setFollowersCount] = useState(initial?.followersCount ?? 0);
 
   // The venue, its agenda and its moments only need the venue id: each part
@@ -206,16 +210,33 @@ const VenueDetail: React.FC = () => {
   const venueSubjectId = venue?.subject_id ?? null;
   const viewerSubjectId = user ? currentUserProfile?.subject_id ?? null : null;
   useEffect(() => {
-    if (!venueSubjectId) return undefined;
+    setFriends([]);
+    // Signed out there is nothing to read (and no request).
+    if (!venueSubjectId || !viewerSubjectId) {
+      setIsFollowing(false);
+      return undefined;
+    }
     let stale = false;
-    Promise.all([
-      socialService.getFollowersCount(venueSubjectId),
-      viewerSubjectId ? socialService.isFollowing(viewerSubjectId, venueSubjectId) : Promise.resolve(false),
-    ])
-      .then(([followers, following]) => {
+    // One call: the real follower count (follows only shows your own rows
+    // through RLS), whether you follow it and which of your people do. The
+    // two separate reads only while subject_social is not deployed.
+    friendsService
+      .subjectSocial(venueSubjectId)
+      .then(social => {
+        if (!social) throw new Error('subject_social unavailable');
+        return { followers: social.followers, following: social.iFollow, friends: social.friends };
+      })
+      .catch(() =>
+        Promise.all([
+          socialService.getFollowersCount(venueSubjectId),
+          socialService.isFollowing(viewerSubjectId, venueSubjectId),
+        ]).then(([followers, following]) => ({ followers, following, friends: [] as Friend[] })),
+      )
+      .then(({ followers, following, friends: people }) => {
         if (stale) return;
         setFollowersCount(followers);
         setIsFollowing(following);
+        setFriends(people);
         const saved = readCache<VenueSnapshot>(venueCacheKey(id || ''));
         if (saved && saved.followersCount !== followers) {
           writeCache<VenueSnapshot>(venueCacheKey(id || ''), { ...saved, followersCount: followers });
@@ -388,6 +409,10 @@ const VenueDetail: React.FC = () => {
                 {followersCount} {followersCount === 1 ? 'seguidor' : 'seguidores'}
               </span>
             ) : null}
+          </div>
+
+          <div className="flex px-4 pt-2 empty:hidden">
+            {friends.length ? <FriendsProof kind="follows-venue" friends={friends} /> : null}
           </div>
 
           <div className="px-4 pt-5 empty:hidden">

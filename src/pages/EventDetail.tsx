@@ -25,7 +25,9 @@ import { festivalService } from '../services/festival.service';
 import EventMerchSection from '../features/merch/EventMerchSection';
 import TicketSlot from '../features/tickets/TicketSlot';
 import { ticketLink, ticketLinkLabel } from '../features/tickets/ticketLink';
-import FriendsGoingRow from '../features/friends/FriendsGoingRow';
+import FriendsProof from '../features/friends/FriendsProof';
+import { attendanceProofKind } from '../features/friends/socialProof';
+import type { Friend } from '../services/friends.service';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
 import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
@@ -149,6 +151,8 @@ const EventDetail: React.FC = () => {
   // Cancelled / postponed by a manager, and whether this viewer manages it (QR).
   const [schedule, setSchedule] = useState<EventSchedule | null>(null);
   const [canManage, setCanManage] = useState(false);
+  // The people you follow who are going or went (get_event_page; empty signed out).
+  const [friends, setFriends] = useState<Friend[]>([]);
   // Re-render once a minute: the «Subir» countdown and before/after-the-concert state.
   const [, setMinuteTick] = useState(0);
   useEffect(() => {
@@ -215,6 +219,7 @@ const EventDetail: React.FC = () => {
         setSetlist(page.setlist);
         setSchedule(page.schedule);
         setCanManage(page.canManage);
+        setFriends(page.friends);
         if (withEngagement) {
           setFollowed(page.saved === true);
           if (isFreshAttendanceRead(requestedId, attendanceRead)) setAttendanceStatus(page.attendance);
@@ -226,6 +231,7 @@ const EventDetail: React.FC = () => {
   useEffect(() => {
     setSchedule(null);
     setCanManage(false);
+    setFriends([]);
     setFollowed(false);
     setAttendanceStatus(localAttendance(id)?.status ?? null);
     if (id) void loadPage(true);
@@ -588,6 +594,10 @@ const EventDetail: React.FC = () => {
 
   const kicker = eventStart ? kickerDate(eventStart, event?.time_tbc === true) : null;
 
+  // «Van Ana y 2 amigos más» right under the poster, «Fueron…» once it is
+  // over; a tap lists them. Nothing when nobody you follow is going.
+  const friendsProof = friends.length ? <FriendsProof kind={attendanceProofKind(Boolean(isPastEvent))} friends={friends} /> : null;
+
   const setlistContent = event ? (
     <EventSetlist
       eventId={event.id}
@@ -648,6 +658,7 @@ const EventDetail: React.FC = () => {
                   festival={festival}
                   isFollowing={isFollowing}
                 />
+                {cancelled ? null : <div className="flex px-4 pt-2 empty:hidden">{friendsProof}</div>}
               </div>
 
               {stageMode ? (
@@ -766,6 +777,7 @@ const EventDetail: React.FC = () => {
                 ) : null}
                 {cancelled ? null : (
                 <>
+                {friendsProof}
                 {isPastEvent ? (
                   // Past and nothing uploaded: one small way in, no empty
                   // block (the bottom bar offers it when it is showing).
@@ -807,7 +819,6 @@ const EventDetail: React.FC = () => {
                     {goingLabel(goingCount)}
                   </p>
                 ) : null}
-                {!isPastEvent ? <FriendsGoingRow eventId={event.id} /> : null}
                 {!isPastEvent && attendanceActive ? <TicketSlot eventId={event.id} eventName={heroTitle || event.name} /> : null}
 
                 <EventMerchSection

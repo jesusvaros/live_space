@@ -14,6 +14,9 @@ export type ProfileMoment = {
   event_offset_ms: number | null;
   captured_at: string | null;
   created_at: string;
+  // ♥ as v_post_cards counts them (absent in lists that do not read them).
+  like_count?: number | null;
+  liked_by_me?: boolean | null;
   // The concert as v_post_cards embeds it (no lineup).
   events?: {
     id?: string;

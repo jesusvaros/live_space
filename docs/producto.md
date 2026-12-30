@@ -101,6 +101,50 @@ motivo para abrir la app entre concierto y concierto. Código en
   respuesta se guarda 3 minutos: abrir la página después no pide nada.
 - Sin la migración aplicada la campana sale sin marcador y la página vacía.
 
+## Amigos y señales sociales
+
+«Amigos» son **las personas que sigues**; no hace falta que te sigan de vuelta
+(si os seguís los dos, el botón dice «Amigos»). Seguir a alguien basta para
+ver lo suyo; no hay solicitudes.
+
+Qué ve de ti quien te sigue:
+
+| Qué | Dónde aparece | Cómo evitarlo |
+| --- | --- | --- |
+| Los conciertos a los que dijiste «Voy» y a los que fuiste | En el concierto («Van Ana y 2 amigos más», «Fueron…» cuando ya pasó), en Inicio › Gente que sigues, en tu perfil y en `/amigos` | Ajustes › Privacidad › **Tus planes** apagado (nadie los ve), o bloquear a la persona |
+| Qué artistas, salas y festivales sigues | En su página («La siguen Ana y Luis», «Le siguen…») | Bloquear a la persona |
+| Los ♥ que das a un momento | En el momento («Le gusta a Ana y 3 amigos más») y como marca en las rejillas | Bloquear a la persona |
+
+Reglas que valen para todas las señales:
+
+- **Sin sesión no hay nada social**: ni filas, ni peticiones.
+- **Bloqueo en cualquier sentido**: ninguno de los dos aparece en lo del otro.
+- **Perfil privado**: no aparece en ninguna señal.
+- La asistencia y los seguidos siguen cerrados en la base de datos (cada uno
+  lee solo lo suyo); las señales salen de funciones que parten siempre de «la
+  gente que sigue quien pregunta» (`supabase/migrations/20261231120000_social_proof.sql`,
+  comprobadas en `supabase/tests/social_proof.sql`).
+- El número total («12 van», «48 seguidores») es solo un número; los nombres
+  son siempre de gente que ya sigues. Una fila sin nadie no se pinta.
+- Tocar una fila abre la lista de esas personas, cada una con su botón de
+  seguir y su perfil.
+
+**`/amigos`** (Perfil › Amigos), de arriba abajo:
+
+1. Buscar personas por nombre o `@usuario` (la misma búsqueda de Explorar, solo
+   personas) e «Invitar» (comparte tu perfil).
+2. **Donde coincidís**: conciertos próximos a los que van dos o más amigos, o
+   un amigo y tú.
+3. **A qué van**: sus próximos «Voy» por cuándo: Hoy, Mañana, Este finde, Esta
+   semana, La semana que viene, Más adelante. «Tú también» si tú vas.
+4. **Quizá conozcas**, con el motivo: te sigue, le siguen N amigos, o subió
+   momentos de un concierto donde estuviste. Nunca se sugiere a nadie por su
+   «Voy»: la asistencia de quien no sigues es privada.
+5. **Sigues**: tu gente, con seguir / dejar de seguir en la misma fila.
+
+Si aún no sigues a nadie ni hay a quién sugerir, la página es una invitación
+(«Trae a tu gente» · Invitar amigos).
+
 ## Ajustes
 
 El engranaje de Perfil abre `/ajustes`: grupos de filas con icono, título, valor

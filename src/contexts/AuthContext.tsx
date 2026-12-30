@@ -64,6 +64,9 @@ interface AuthContextType extends AuthState {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** The signed-in person's id, or null: also outside the provider (galleries shown in isolation). */
+export const useViewerId = (): string | null => useContext(AuthContext)?.user?.id ?? null;
+
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

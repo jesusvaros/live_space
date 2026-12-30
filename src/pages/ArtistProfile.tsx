@@ -19,6 +19,8 @@ import { artistCacheKey, eventCacheKey, primeCache, readCache, writeCache } from
 import { useFirstContent } from '../lib/perfTiming';
 import { useRouteEntityId } from '../hooks/useRouteEntityId';
 import { useFollowedSubjects } from '../hooks/useFollowedSubjects';
+import FriendsProof from '../features/friends/FriendsProof';
+import { useSubjectSocial } from '../features/friends/useSubjectSocial';
 import DetailHeader from '../components/ui/DetailHeader';
 import MapVisibilityMenu from '../features/hiddenMap/MapVisibilityMenu';
 import ClaimProfileLink from '../components/pro/ClaimProfileLink';
@@ -80,6 +82,8 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
   const [error, setError] = useState('');
   useFirstContent('artist', Boolean(artist));
   const [activeTab, setActiveTab] = useState<ArtistTab>('shows');
+  // Which of the people you follow follow this artist (nothing signed out).
+  const social = useSubjectSocial(artist?.subject_id);
 
   useEffect(() => {
     const loadArtist = async () => {
@@ -375,6 +379,12 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
             onToggleFollow={handleToggleFollow}
             onEdit={() => navigate('/tabs/profile?edit=artist')}
           />
+
+          {social?.friends.length ? (
+            <div className="flex px-4 pt-2">
+              <FriendsProof kind="follows-artist" friends={social.friends} />
+            </div>
+          ) : null}
 
           <div className={`px-4 pt-4 ${NAV_CLEARANCE}`}>
             {tabBar}

@@ -2,6 +2,7 @@ import { supabase } from '../api';
 import { PostWithSetlist, EventSetlistEntry } from '../lib/types';
 import { setlistService } from './setlist.service';
 import { eventManagementService, mapSchedule, type EventSchedule } from './eventManagement.service';
+import { mapFriends, type Friend } from './friends.service';
 
 /** What a concert page reads besides its card and its moments (get_event_page). */
 export type EventPage = {
@@ -12,6 +13,8 @@ export type EventPage = {
   saved: boolean | null;
   attendance: 'going' | 'attended' | null;
   momentCount: number | null;
+  /** The people you follow who are going (or went). Empty signed out. */
+  friends: Friend[];
 };
 
 // Same shape as setlistService.getEventSetlist (rows of event_setlist_items
@@ -49,6 +52,7 @@ export const mapEventPage = (raw: unknown): EventPage => {
       ? (page.my_attendance as 'going' | 'attended')
       : null,
     momentCount: page.moment_count == null || !Number.isFinite(count) ? null : count,
+    friends: mapFriends(page.friends),
   };
 };
 
@@ -73,6 +77,7 @@ const legacyEventPage = async (eventId: string, userId: string | null): Promise<
     saved: userId ? Boolean(saves?.data && saves.data.length > 0) : null,
     attendance: (attendance?.data?.[0]?.status as 'going' | 'attended' | undefined) ?? null,
     momentCount: null,
+    friends: [],
   };
 };
 
