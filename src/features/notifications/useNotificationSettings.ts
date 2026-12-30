@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { cached, setCached } from '../../lib/requestCache';
 import { supabase } from '../../lib/supabase';
 import {
+  LATER_NOTIFICATION_TYPES,
   notificationsSummary,
   prefsFromRow,
   readLocalPrefs,
@@ -21,6 +22,9 @@ import { getPushPermission } from './pushClient';
 
 const isMissingTable = (error: { code?: string; message?: string } | null) =>
   Boolean(error) && (error?.code === 'PGRST205' || error?.code === '42P01' || /could not find the table/i.test(error?.message ?? ''));
+
+const isMissingColumn = (error: { code?: string; message?: string } | null) =>
+  Boolean(error) && (error?.code === 'PGRST204' || error?.code === '42703');
 
 const cacheKey = (profileId: string) => `notification_prefs:${profileId}`;
 const CACHE_MS = 5 * 60 * 1000;
@@ -46,7 +50,14 @@ export const fetchNotificationPrefs = (profileId: string): Promise<NotificationP
 export const saveNotificationPrefs = async (profileId: string, prefs: NotificationPrefs) => {
   writeLocalPrefs(prefs);
   setCached(cacheKey(profileId), prefs, { ttlMs: CACHE_MS });
-  const { error } = await supabase.from('notification_preferences').upsert(rowFromPrefs(prefs, profileId), { onConflict: 'profile_id' });
+  const row = rowFromPrefs(prefs, profileId);
+  let { error } = await supabase.from('notification_preferences').upsert(row, { onConflict: 'profile_id' });
+  if (isMissingColumn(error)) {
+    // The switches added later have no column yet: save the rest.
+    const known: Record<string, unknown> = { ...row };
+    for (const type of LATER_NOTIFICATION_TYPES) delete known[type];
+    ({ error } = await supabase.from('notification_preferences').upsert(known, { onConflict: 'profile_id' }));
+  }
   if (error && !isMissingTable(error)) throw error;
 };
 

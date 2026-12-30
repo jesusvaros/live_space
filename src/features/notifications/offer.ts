@@ -9,6 +9,7 @@ import { track } from '../analytics/analytics';
 //
 //   «Voy» / guardar un concierto → 'going'
 //   seguir un artista, sala o festival → 'follow'
+//   seguir a una persona → 'friend'
 //   reservar merch → 'merch'
 //
 // Permission already granted → register silently. Still open → our own
@@ -16,7 +17,7 @@ import { track } from '../analytics/analytics';
 // prompt. «Ahora no» → not again for 14 days. Denied, master switch off, the
 // web, or a sheet already on screen → nothing.
 
-export type NotificationTrigger = 'going' | 'follow' | 'merch';
+export type NotificationTrigger = 'going' | 'follow' | 'friend' | 'merch';
 
 export const EXPLAINER_COPY: Record<NotificationTrigger, { title: string; body: string }> = {
   going: {
@@ -26,6 +27,10 @@ export const EXPLAINER_COPY: Record<NotificationTrigger, { title: string; body: 
   follow: {
     title: '¿Te avisamos cuando anuncien conciertos?',
     body: 'Cuando lo que sigues anuncie un concierto nuevo, te llega un aviso. Sin spam.',
+  },
+  friend: {
+    title: '¿Te avisamos de los planes de quien sigues?',
+    body: 'Cuando alguien que sigues vaya a un concierto o suba sus momentos, te llega un aviso. Sin spam.',
   },
   merch: {
     title: '¿Te avisamos para recoger tu pedido?',

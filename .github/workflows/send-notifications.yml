@@ -26,6 +26,11 @@ on:
           - merch_pickup
           - suggestion_imported
           - followed_new_concert
+          - new_moments
+          - weekend_plans
+          - friend_going
+          - moment_liked
+          - new_follower
       profile:
         description: "Solo este perfil (uuid), p. ej. tu cuenta para probar"
         required: false

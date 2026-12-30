@@ -4,7 +4,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolvePrefs } from './policy.js';
 import { FOLLOWED_LOOKBACK_MS } from './candidates.js';
-import type { Attendance, Device, EventInfo, Follow, MerchOrder, SentRow, SuggestedProfile, UserData } from './types.js';
+import { loadSocialData } from './loadSocial.js';
+import type { Attendance, Device, EventInfo, Follow, MerchOrder, SentRow, SocialData, SuggestedProfile, UserData } from './types.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -15,7 +16,7 @@ export const SUGGESTION_MEMORY_MS = 7 * DAY_MS;
 const CHUNK = 100;
 const PAGE = 1000;
 
-const EVENT_SELECT = `
+export const EVENT_SELECT = `
   id,name,starts_at,time_tbc,ends_at,city,venue_place_id,festival_id,created_at,published_at,
   venue_place:venue_places!events_venue_place_id_fkey (name,city),
   event_artists (billing_order,artist_id,artist:artists!event_artists_artist_id_fkey (name))
@@ -42,7 +43,7 @@ const allPages = async (build: (from: number, to: number) => PromiseLike<{ data:
   return rows;
 };
 
-const inChunks = async (ids: string[], query: (chunk: string[]) => PromiseLike<{ data: unknown; error: unknown }>) => {
+export const inChunks = async (ids: string[], query: (chunk: string[]) => PromiseLike<{ data: unknown; error: unknown }>) => {
   const rows: Row[] = [];
   for (const chunk of chunks([...new Set(ids)])) {
     if (chunk.length === 0) continue;
@@ -79,7 +80,9 @@ export type Loaded = {
   users: UserData[];
   events: Map<string, EventInfo>;
   newEvents: EventInfo[];
-  stats: { devices: number; usersWithDevices: number; eventsInWindow: number; newEvents: number };
+  stats: { devices: number; usersWithDevices: number; eventsInWindow: number; newEvents: number; socialUsers: number };
+  /** Set when the social part could not be read: the other notices still go out. */
+  socialError: string | null;
 };
 
 export const loadSenderData = async (supabase: SupabaseClient, { now, profileId }: LoadOptions): Promise<Loaded> => {
@@ -355,6 +358,19 @@ export const loadSenderData = async (supabase: SupabaseClient, { now, profileId 
     merchByUser.set(String(row.buyer_id), list);
   }
 
+  // 9. What the people around them did (friend_going, new_moments, moment_liked…).
+  // On its own: if it cannot be read, the notices above still go out.
+  const eventsInWindow = events.size;
+  let socialByUser = new Map<string, SocialData>();
+  let socialError: string | null = null;
+  try {
+    const wentTo = new Set<string>([...attendanceRows.map(row => `${row.profile_id}:${row.event_id}`), ...uploaded]);
+    socialByUser = await loadSocialData(supabase, { now, deviceUsers, userBySubject, followRows, targets, events, wentTo });
+  } catch (error) {
+    const { code, message } = (error ?? {}) as { code?: string; message?: string };
+    socialError = String(code || message || 'unknown');
+  }
+
   const users: UserData[] = allUsers.map(id => ({
     profileId: id,
     devices: devicesByUser.get(id) ?? [],
@@ -369,12 +385,20 @@ export const loadSenderData = async (supabase: SupabaseClient, { now, profileId 
     suggestedEvents: suggestedByUser.get(id) ?? [],
     suggestedProfiles: profilesByUser.get(id) ?? [],
     sent: sentByUser.get(id) ?? [],
+    ...(socialByUser.has(id) ? { social: socialByUser.get(id) } : {}),
   }));
 
   return {
     users,
     events,
     newEvents,
-    stats: { devices: deviceRows.length, usersWithDevices: deviceUsers.length, eventsInWindow: events.size, newEvents: newEvents.length },
+    stats: {
+      devices: deviceRows.length,
+      usersWithDevices: deviceUsers.length,
+      eventsInWindow,
+      newEvents: newEvents.length,
+      socialUsers: socialByUser.size,
+    },
+    socialError,
   };
 };

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signInWithFakeBackend } from './fakeSession';
+import { signInWithFakeBackend, supabaseUrl } from './fakeSession';
 
 // Ajustes → Notificaciones with a fake session (tests/e2e/fakeSession.ts):
 // nothing reaches the database. On the web there is no system permission;
@@ -42,6 +42,41 @@ test('Ajustes lists Notificaciones; its page has the switches and the quiet hour
   await expect(page.getByText('No te enviamos ninguna')).toBeVisible();
   await page.getByRole('button', { name: 'Volver' }).click();
   await expect(page.getByRole('link', { name: /Notificaciones.*Desactivadas/ })).toBeVisible();
+});
+
+test('the social switches save; before their columns exist the rest still saves', async ({ page }, info) => {
+  await signInWithFakeBackend(page);
+  await pretendPermission(page, 'granted');
+  // A database without migration 20261231140100: it refuses the new columns.
+  const saves: string[] = [];
+  await page.route(`${supabaseUrl}/rest/v1/notification_preferences*`, async route => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    const body = request.postData() ?? '';
+    saves.push(body);
+    if (body.includes('friends_plans')) {
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'PGRST204', message: "Could not find the 'friends_plans' column of 'notification_preferences' in the schema cache" }),
+      });
+    }
+    return route.fulfill({ status: 201, body: '' });
+  });
+  await page.goto('/ajustes/notificaciones');
+  for (const name of ['Planes de quien sigues', 'Seguidores y ♥']) {
+    await expect(page.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'true');
+  }
+  await page.getByRole('switch', { name: 'Seguidores y ♥' }).scrollIntoViewIfNeeded();
+  await shot(page, 'notif-sociales', info.project.name);
+
+  await page.getByRole('switch', { name: 'Planes de quien sigues' }).click();
+  await expect(page.getByRole('switch', { name: 'Planes de quien sigues' })).toHaveAttribute('aria-checked', 'false');
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[0]).toContain('"friends_plans":false');
+  expect(saves[1]).not.toContain('friends_plans');
+  expect(saves[1]).toContain('"concert_day":true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('a denied permission shows «Sin permiso» and how to turn it back on', async ({ page }, info) => {

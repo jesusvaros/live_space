@@ -7,7 +7,7 @@
 
 import { prefsFromRow, type NotificationPrefs, type NotificationPrefsRow } from '../shared/notifications/prefs.js';
 import { isInQuietHours, localParts, safeTimezone } from './time.js';
-import type { Device, Notice, SentRow } from './types.js';
+import { PREF_OF, type Device, type Notice, type SentRow } from './types.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,7 +65,7 @@ export const decide = ({ notices, devices, prefs, sent, timezone, now }: PolicyI
     const skip = (reason: SkipReason): Decision => ({ notice, send: false, reason });
     if (devices.length === 0) return skip('no_device');
     if (!prefs.enabled) return skip('disabled');
-    if (!prefs.types[notice.type]) return skip('type_off');
+    if (!prefs.types[PREF_OF[notice.type]]) return skip('type_off');
     if (sentKeys.has(notice.dedupeKey)) return skip('already_sent');
     if (!inWindow(local.minutes, notice.window)) return skip('outside_window');
     if (isInQuietHours(local.minutes, prefs.quietStart, prefs.quietEnd)) return skip('quiet_hours');

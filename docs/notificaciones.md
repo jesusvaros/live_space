@@ -13,6 +13,7 @@ Nunca al abrir la app. Solo justo después de algo que un aviso hace útil
 | --- | --- | --- |
 | «Voy» o guardar un concierto | `going` | «¿Te avisamos el día del concierto?» |
 | Seguir artista, sala o festival | `follow` | «¿Te avisamos cuando anuncien conciertos?» |
+| Seguir a una persona | `friend` | «¿Te avisamos de los planes de quien sigues?» |
 | Reservar merch | `merch` | «¿Te avisamos para recoger tu pedido?» |
 
 - Permiso ya concedido → se registra el token sin enseñar nada.
@@ -41,7 +42,9 @@ servidor y la app deja de programarlas (ver
 - iOS: no pide token (sin APNs todavía). Sí pide el permiso, para las locales.
 
 Toque en una notificación → `data.route` si empieza por `/event/`,
-`/concierto/`, `/tabs/`, `/pedidos/`, `/sala/` o `/artista/`; si no, nada. Con la
+`/concierto/`, `/tabs/`, `/pedidos/`, `/sala/`, `/artista/`, `/actividad` o
+`/profile/`; si no, nada (una versión antigua de la app, que no conoce las dos
+últimas, simplemente se abre). Con la
 app abierta el sistema no enseña nada (`presentationOptions: []`) y la app pone
 un toast.
 
@@ -52,7 +55,8 @@ un toast.
   lee y borra sus filas; escribe con las RPC. Máximo 10 por persona.
 - `notification_preferences`: `enabled`, `concert_day`, `upload_reminder`,
   `merch_pickup`, `new_moments`, `followed_new_concert`, `suggestion_imported`
-  (migración `20261112000100`), `quiet_start` /
+  (migración `20261112000100`), `friends_plans` y `social_activity`
+  (migración `20261231140100`, ver [Avisos sociales](#avisos-sociales)), `quiet_start` /
   `quiet_end` (hora local, 23:00–09:00), `daily_limit` (3). Sin fila = valores
   por defecto.
 - `notifications_sent`: `profile_id`, `type`, `dedupe_key` (único por persona),
@@ -84,7 +88,48 @@ noche anterior).
 | `suggestion_imported` (sala o artista) | El admin crea la sala o el artista de un link que pasaste (su web, Spotify, Instagram…; `event_link_suggestions` `kind` `venue`/`artist`/`profile`, `status = 'imported'` en los últimos 7 días) | 10:00–21:00 | «Ya está: El Bar Mutante en Live Space» · «La sala que nos pasaste ya está en Live Space. Síguela para enterarte de sus conciertos.» (o «El artista… Síguelo…») | `/tabs/venue/<id>` o `/tabs/artist/<id>` | `conciertos` |
 | `followed_new_concert` | Un artista, sala o festival que sigues anuncia concierto | 10:00–21:00 | Uno: «Morat anuncia concierto en Madrid el sábado 12 de diciembre» · «En La Riviera. Toca para verlo.» Varios: «3 conciertos nuevos de lo que sigues» · «Morat, Rels B.» | `/event/<id>` o `/tabs/events` | `conciertos` |
 
-`new_moments` queda para un paso posterior (por eventos, no programado).
+### Avisos sociales
+
+Lo que hace la gente a tu alrededor (`src/notifications/social.ts`, datos en
+`loadSocial.ts`). Salen del mismo envío horario y obedecen las mismas reglas
+(`daily_limit`, horas de silencio, uno por persona y pasada). Todos en ventana
+10:00–21:00 salvo el resumen del finde.
+
+| Tipo | Cuándo | Título · cuerpo | Abre | Interruptor |
+| --- | --- | --- | --- | --- |
+| `new_moments` | Desde la mañana siguiente a un concierto al que fuiste («Voy»/«Fui» o subiste algo) y hasta 3 noches después, si otra gente ha subido momentos. Una vez por concierto | «Ya hay 12 momentos de Morat» · «Ana y Luis han subido los suyos. Míralos.» (sin gente que sigues: «Mira lo que grabó el público en La Riviera.») | `/event/<id>` | Momentos nuevos |
+| `weekend_plans` | Jueves, 17:00–21:00: gente que sigues con «Voy» en conciertos de viernes a domingo | «Este finde: Ana y Luis van a conciertos» · «Morat (sáb), Rels B (dom). Mira si te apuntas.» Un solo concierto: «Este finde: Ana va a Morat» · «El sábado en La Riviera. ¿Te apuntas?» | `/actividad` o `/event/<id>` | Planes de quien sigues |
+| `friend_going` | Alguien que sigues marca «Voy» en un concierto por venir (últimas 48 h) | «Ana va a Morat el sábado 14 de noviembre» · «En La Riviera. ¿Te apuntas?» Si tú también vas: «Ana también va a Morat…» · «Vais a coincidir en La Riviera.» Varios conciertos: «Ana y 2 más tienen planes nuevos» · «Morat, Rels B. Mira a qué conciertos van.» | `/event/<id>` o `/actividad` | Planes de quien sigues |
+| `moment_liked` | ♥ en un momento tuyo (últimas 24 h) | «A Ana y 2 más les ha gustado tu momento de Morat» · «Toca para verlo.» Varios momentos: «A Ana le han gustado 2 momentos tuyos» | `/tabs/post/<id>` o `/actividad` | Seguidores y ♥ |
+| `new_follower` | Alguien empieza a seguirte (últimas 48 h) | «Ana García ha empezado a seguirte» · «Verá a qué conciertos vas. Toca para ver su perfil.» Varios: «Ana y 2 más han empezado a seguirte» | `/profile/<id>` o `/actividad` | Seguidores y ♥ |
+
+Para no dar la lata:
+
+- **Todo lo de un tipo va en un solo aviso.** Lo que ha pasado desde el último
+  se agrupa («Ana y 2 más…»), nunca un push por ♥ o por persona.
+- **Pausa por tipo**: tras un `friend_going` o un `new_follower` no sale otro
+  en 6 h; tras un `moment_liked`, en 12 h. Lo que pase mientras se acumula.
+- **Nada se cuenta dos veces.** Cada aviso guarda en `payload.keys` lo que ha
+  contado (`<persona>:<concierto>`, `<momento>:<persona>`, `<persona>`) y los
+  siguientes lo saltan durante 14 días. El resumen del jueves también cuenta:
+  lo que dijo no vuelve como `friend_going`.
+- **Seguir a alguien no inunda**: solo cuentan los «Voy» marcados después de
+  seguirle, y nada anterior a tu primer dispositivo.
+- Prioridad entre tipos: `merch_pickup` > `concert_day` > `upload_reminder` >
+  `new_moments` > `suggestion_imported` > `weekend_plans` > `friend_going` >
+  `followed_new_concert` > `moment_liked` > `new_follower`.
+
+Privacidad. El envío lee con la cuenta de servicio (sin RLS), así que las
+reglas se aplican en `loadSocial.ts`, las mismas que `friends_going()` y
+«Actividad»: un bloqueo en cualquier sentido oculta a la otra persona del
+todo; un perfil privado nunca se nombra; los «Voy» solo de gente que sigues
+con «Tus planes» distinto de «nadie» y solo de conciertos publicados por
+venir; ♥ y momentos solo sobre momentos publicados subidos en la app. Como
+estos avisos nombran a personas, el registro de la ejecución (los logs de
+Actions son públicos) no escribe su texto: solo que existen.
+
+Si esa lectura falla, el envío sigue con el resto de avisos y lo deja dicho
+en el log («Social notices skipped»).
 
 Conciertos que nos pasas: uno por concierto (si llegan varios, uno por pasada).
 Solo `imported`, no `duplicate` (el concierto ya estaba). Un concierto avisado
@@ -111,12 +156,15 @@ iguales = sin silencio) · el concierto ya empezó/acabó · `daily_limit` (env�
 de las últimas 24 h, sin contar los fallidos) · **uno por persona y pasada**: si
 tocan dos (merch y concierto el mismo día), el segundo sale en la hora
 siguiente. Prioridad: `merch_pickup` > `concert_day` > `upload_reminder` >
-`suggestion_imported` > `followed_new_concert`. Sin fila de preferencias = valores por defecto.
+`suggestion_imported` > `followed_new_concert` (con los sociales intercalados, ver
+[Avisos sociales](#avisos-sociales)). Sin fila de preferencias = valores por defecto.
 
 Claves: `concert_day:<event>`, `upload_reminder:<event>`,
 `merch_pickup:<order>`, `suggestion_imported:<event>`,
 `suggestion_imported:venue:<sala>` o `suggestion_imported:artist:<artista>`,
-`followed_new_concert:<event>` o `followed_new_concert:batch:<hash de los ids>`.
+`followed_new_concert:<event>` o `followed_new_concert:batch:<hash de los ids>`,
+`new_moments:<event>`, `weekend_plans:<viernes>`, y `friend_going:<hash>`,
+`moment_liked:<hash>`, `new_follower:<hash>` (hash de lo que cuentan).
 
 ### Envío y fallos
 
@@ -162,7 +210,8 @@ npm run notifications:send -- --profile=<uuid>     # una persona
 npm run notifications:send -- --apply --limit=50   # enviar (FIREBASE_SERVICE_ACCOUNT)
 ```
 
-El dry run solo lee. Los ejemplos llevan el perfil recortado (`abcd…`).
+El dry run solo lee. Los ejemplos llevan el perfil recortado (`abcd…`) y, en
+los avisos sociales, ningún texto (nombran a personas).
 
 ### Probarlo en tu cuenta
 
