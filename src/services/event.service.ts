@@ -112,10 +112,8 @@ export const eventService = {
 
   /** Setlist, schedule, can-manage and the viewer's save / attendance in one call. */
   async getEventPage(eventId: string, userId: string | null): Promise<EventPage> {
-    // Signed out, the function is refused (it reads event_saves, which anon
-    // cannot): go straight to the separate reads instead of paying for a
-    // round trip that always fails before the setlist can load.
-    if (!userId) return legacyEventPage(eventId, null);
+    // One call for everyone, signed in or not (migration 20261230170000 made
+    // it answer anonymous visitors); the separate reads only if it fails.
     const { data, error } = await supabase.rpc('get_event_page', { p_event_id: eventId });
     if (error) return legacyEventPage(eventId, userId);
     return mapEventPage(data);

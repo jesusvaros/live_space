@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { OTHER, signInWithFakeBackend, supabaseUrl } from './fakeSession';
+import { ME, OTHER, signInWithFakeBackend, supabaseUrl } from './fakeSession';
 
 // The concert page's reel: every moment (videos and photos) in the order it
 // happened, a swipe apart, with the song that was playing; nothing of a video
@@ -84,9 +84,13 @@ const post = (n: number, kind: 'image' | 'video', minutes: number) => ({
 // Out of order on purpose: the reel sorts them by when they happened.
 const POSTS = [post(3, 'video', 12), post(1, 'image', 2), post(4, 'image', 14), post(2, 'image', 4), post(5, 'video', 23)];
 
-const openConcert = async (page: Page, posts = POSTS) => {
-  await signInWithFakeBackend(page);
+const openConcert = async (page: Page, posts = POSTS, options: { signedIn?: boolean; likes?: number } = {}) => {
+  const signedIn = options.signedIn !== false;
+  if (signedIn) await signInWithFakeBackend(page);
+  else await page.addInitScript(() => window.localStorage.setItem('live_space.onboarding_seen', '1'));
   const media: string[] = [];
+  // Every request to the backend, to see what the page asks for.
+  const calls: string[] = [];
   await page.route('https://cdn.example.test/**', (route: Route) => {
     const url = route.request().url();
     if (url.endsWith('.mp4')) {
@@ -97,7 +101,9 @@ const openConcert = async (page: Page, posts = POSTS) => {
   });
   await page.route(`${supabaseUrl}/**`, async (route: Route) => {
     const request = route.request();
-    const path = new URL(request.url()).pathname;
+    const url = new URL(request.url());
+    const path = url.pathname;
+    calls.push(`${request.method()} ${path}${decodeURIComponent(url.search)}`);
     const json = (body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/rest/v1/events' && request.method() === 'GET') return json([event]);
     if (path === '/rest/v1/rpc/get_event_page') {
@@ -105,20 +111,29 @@ const openConcert = async (page: Page, posts = POSTS) => {
         setlist: [song(1, 'Lobo'), song(2, 'Ruido'), song(3, 'Carretera')],
         schedule: null,
         can_manage: false,
-        my_save: false,
+        // As the function answers: nothing personal without a session.
+        my_save: signedIn ? false : null,
         my_attendance: null,
         moment_count: posts.length,
       });
     }
     if (path === '/rest/v1/v_event_posts_with_setlist') return json(posts);
     if (path === '/rest/v1/posts' && request.method() === 'GET') {
-      return json(posts.map(row => ({ id: row.id, media: { duration_seconds: 12, width: 720, height: 1280 }, post_likes: [{ count: 0 }] })));
+      return json(posts.map(row => ({
+        id: row.id,
+        media: { duration_seconds: 12, width: 720, height: 1280 },
+        post_likes: [{ count: options.likes ?? 0 }],
+        // None of those likes is the viewer's.
+        ...(signedIn ? { mine: [] } : {}),
+      })));
     }
-    return route.fallback();
+    if (signedIn) return route.fallback();
+    if (path.startsWith('/rest/v1/rpc/')) return json(null);
+    return request.method() === 'GET' || request.method() === 'HEAD' ? json([]) : route.fulfill({ status: 201, body: '' });
   });
   await page.goto(`/event/${EVENT_ID}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Banda Ejemplo' })).toBeVisible();
-  return { media };
+  return { media, calls };
 };
 
 const reel = (page: Page) => page.getByRole('region', { name: 'Momentos del concierto' });
@@ -196,6 +211,39 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: /^Subir|^Sube/ })).toHaveCount(1);
     await reel(page).getByRole('button', { name: 'Subir' }).click();
     await expect(page).toHaveURL(new RegExp(`/tabs/upload\\?event=${EVENT_ID}$`));
+  });
+
+  test('a ♥ given in the reel is the same number in the viewer', async ({ page }) => {
+    const { calls } = await openConcert(page, POSTS, { likes: 3 });
+    await goToStage(page);
+    // The count and "is one of them mine" come in the same request.
+    expect(calls.some(call => call.startsWith('GET /rest/v1/posts') && call.includes(`mine.profile_id=eq.${ME}`))).toBe(true);
+
+    await reel(page).getByRole('button', { name: 'Me gusta (3)' }).click();
+    await expect(reel(page).getByRole('button', { name: 'Quitar me gusta (4)' })).toBeVisible();
+
+    // The same moment in the viewer: 4, not 3 (it used to forget your ♥).
+    await reel(page).getByRole('button', { name: 'Abrir el momento' }).click();
+    const viewer = page.getByRole('dialog', { name: 'Momento' });
+    await expect(viewer.getByRole('button', { name: 'Quitar me gusta (4)' })).toBeVisible();
+
+    // Taken back there, it is 3 again in both.
+    await viewer.getByRole('button', { name: 'Quitar me gusta (4)' }).click();
+    await expect(viewer.getByRole('button', { name: 'Me gusta (3)' })).toBeVisible();
+    await viewer.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(reel(page).getByRole('button', { name: 'Me gusta (3)' })).toBeVisible();
+  });
+
+  test('signed out, the page comes in one call (no separate setlist and schedule reads)', async ({ page }) => {
+    const { calls } = await openConcert(page, POSTS, { signedIn: false, likes: 2 });
+    await goToStage(page);
+    // The setlist arrived with get_event_page.
+    await expect(reel(page).getByRole('button', { name: 'Suena Lobo. Ver el setlist' })).toBeVisible();
+    await expect(reel(page).getByRole('button', { name: 'Me gusta (2)' })).toBeVisible();
+    expect(calls.filter(call => call.startsWith('POST /rest/v1/rpc/get_event_page'))).toHaveLength(1);
+    expect(calls.filter(call => /\/rest\/v1\/(event_setlist_items|event_saves|event_attendance)/.test(call))).toEqual([]);
+    // Nobody to ask "is it mine" for.
+    expect(calls.some(call => call.includes('mine'))).toBe(false);
   });
 
   test('only photos: no switch, and the albums wait below the reel', async ({ page }) => {

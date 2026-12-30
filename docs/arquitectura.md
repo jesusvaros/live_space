@@ -92,8 +92,9 @@ campos visuales derivados sin duplicarlos en las tablas de catálogo. La vista
 interfaz heredada. Todas usan `security_invoker`, por lo que las políticas RLS de
 las tablas subyacentes siguen aplicándose al visitante.
 
-`v_post_cards` compone cada momento publicado con el perfil autor y un resumen de
-su evento. Feed, detalle, perfiles y galerías comparten `postQueries`; las pantallas
+`v_post_cards` compone cada momento publicado con el perfil autor, un resumen de
+su evento, cuántos ♥ tiene (`like_count`) y si el de quien mira está entre ellos
+(`liked_by_me`). Feed, detalle, perfiles y galerías comparten `postQueries`; las pantallas
 ya no reconstruyen relaciones distintas ni dependen de nombres de claves foráneas.
 
 ### Caché en el dispositivo

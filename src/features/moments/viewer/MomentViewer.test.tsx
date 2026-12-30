@@ -54,6 +54,7 @@ const moment = (id: string, over: Partial<ViewerMoment> = {}): ViewerMoment => (
   capturedAt: '2026-10-03T21:39:00Z',
   songTitle: null,
   likes: null,
+  likedAtLoad: false,
   external: null,
   event: {
     id: 'e1',
@@ -258,6 +259,21 @@ describe('MomentViewer', () => {
     mocks.liked = new Set(['a']);
     view.rerender(tree(list));
     expect(screen.getByRole('button', { name: 'Quitar me gusta (13)' })).toHaveTextContent('13');
+  });
+
+  it('does not count your ♥ twice when the number already had it', () => {
+    // Liked in the concert reel, then opened here: the list says the count
+    // came without your ♥ (likedAtLoad false) and you have liked it since.
+    mocks.user = { id: 'pepe' };
+    mocks.liked = new Set(['a', 'b']);
+    open([moment('a', { likes: 3, likedAtLoad: false }), moment('b', { likes: 4, likedAtLoad: true })]);
+    expect(screen.getByRole('button', { name: 'Quitar me gusta (4)' })).toHaveTextContent('4');
+  });
+
+  it('takes your ♥ off a number that already had it', () => {
+    mocks.user = { id: 'pepe' };
+    open([moment('a', { likes: 4, likedAtLoad: true })]);
+    expect(screen.getByRole('button', { name: 'Me gusta (3)' })).toHaveTextContent('3');
   });
 
   it('only the card on screen can be used; its neighbours wait', () => {

@@ -29,6 +29,8 @@ export type TimelineMoment = {
   // first, then likes (post_likes). null/undefined when unknown.
   views?: number | null;
   likes?: number;
+  // Whether `likes` already counts the viewer's own ♥ (read with it).
+  likedByMe?: boolean;
   // The row it came from, for the player (imported clip card, reporting).
   post?: PostWithSetlist;
 };

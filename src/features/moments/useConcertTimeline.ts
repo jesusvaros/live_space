@@ -8,8 +8,9 @@ import { buildConcertTimeline, type TimelineMoment } from './concertTimeline';
 
 // The concert's moments for the multi-track player: the published posts of
 // the event (v_event_posts_with_setlist) plus, per post, the media duration
-// and size (media_assets), the like count (post_likes) and the view count
-// (post_views, through get_event_post_view_counts).
+// and size (media_assets), the like count and whether the viewer's own ♥ is in
+// it (post_likes, same request) and the view count (post_views, through
+// get_event_post_view_counts).
 
 export const MOMENT_COLUMNS = [
   'id', 'user_id', 'event_id', 'media_type', 'media_url', 'thumbnail_url', 'caption', 'captured_at', 'created_at',
@@ -25,6 +26,7 @@ type PostMeta = {
   width: number | null;
   height: number | null;
   likes: number;
+  likedByMe: boolean;
   views: number | null;
 };
 
@@ -48,7 +50,8 @@ export const toTimelineMoment = (post: PostWithSetlist, meta?: PostMeta): Timeli
   durationSec: meta?.durationSec ?? null,
   width: meta?.width ?? null,
   height: meta?.height ?? null,
-  likes: meta?.likes ?? 0,
+  likes: meta?.likes,
+  likedByMe: meta?.likedByMe ?? false,
   views: meta?.views ?? null,
   post,
 });
@@ -72,14 +75,29 @@ export const fetchViewCounts = async (eventId: string): Promise<Map<string, numb
   }
 };
 
+const META_COLUMNS = 'id, media:media_assets(duration_seconds,width,height), post_likes(count)';
+
+const viewerId = async () => {
+  try {
+    return (await supabase.auth.getSession()).data.session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+};
+
 const fetchMeta = async (eventId: string): Promise<Map<string, PostMeta>> => {
+  // Signed in, the same request also says which of those likes are yours
+  // (the embed filtered to your own row), so the count and "did I like it"
+  // are one snapshot and the number never drifts by one.
+  const me = await viewerId();
+  const posts = supabase
+    .from('posts')
+    .select(me ? `${META_COLUMNS}, mine:post_likes(profile_id)` : META_COLUMNS)
+    .eq('event_id', eventId)
+    .eq('status', 'published')
+    .limit(MAX_MOMENTS);
   const [{ data, error }, views] = await Promise.all([
-    supabase
-      .from('posts')
-      .select('id, media:media_assets(duration_seconds,width,height), post_likes(count)')
-      .eq('event_id', eventId)
-      .eq('status', 'published')
-      .limit(MAX_MOMENTS),
+    me ? posts.eq('mine.profile_id', me) : posts,
     fetchViewCounts(eventId),
   ]);
   const meta = new Map<string, PostMeta>();
@@ -93,6 +111,7 @@ const fetchMeta = async (eventId: string): Promise<Map<string, PostMeta>> => {
       width: toNumber(media?.width),
       height: toNumber(media?.height),
       likes: toNumber(likes) ?? 0,
+      likedByMe: Array.isArray(row.mine) && row.mine.length > 0,
       // Known counts: posts without a row have 0 views.
       views: views ? views.get(row.id) ?? 0 : null,
     });

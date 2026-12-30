@@ -171,6 +171,27 @@ test('swiping the card with a finger moves to the next moment, credit and all', 
   await expect(page).toHaveURL(new RegExp(`/profile/${OTHER}$`));
 });
 
+test('a profile grid brings the ♥ number, yours counted once', async ({ page }) => {
+  await signInWithFakeBackend(page);
+  // v_post_cards rows now say how many ♥ and whether yours is among them.
+  const liked = { ...moments[1], like_count: 5, liked_by_me: true };
+  const rows = [{ ...moments[0], like_count: 2, liked_by_me: false }, liked, { ...moments[2], like_count: 0, liked_by_me: false }];
+  await page.route(`${supabaseUrl}/rest/v1/rpc/get_profile_page`, route =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...pagePayload, moments: rows }) }));
+  await page.route(`${supabaseUrl}/rest/v1/post_likes*`, route =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ post_id: liked.id }]) })
+      : route.fulfill({ status: 201, body: '' }));
+  await page.goto(`/profile/${OTHER}`);
+  await page.getByRole('button', { name: 'El bis' }).click();
+
+  const viewer = page.getByRole('dialog', { name: 'Momento' });
+  const card = viewer.locator('[data-moment-card]:not([inert])');
+  await expect(card.getByRole('button', { name: 'Quitar me gusta (5)' })).toBeVisible();
+  await card.getByRole('button', { name: 'Quitar me gusta (5)' }).click();
+  await expect(card.getByRole('button', { name: 'Me gusta (4)' })).toBeVisible();
+});
+
 test('signed out, «Seguir» and ♥ are there and ask for an account', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('live_space.onboarding_seen', '1'));
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));

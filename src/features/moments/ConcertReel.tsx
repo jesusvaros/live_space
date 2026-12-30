@@ -213,9 +213,7 @@ const ConcertReel: React.FC<ConcertReelProps> = ({
   const [burst, setBurst] = useState(0);
   // A finger resting on the picture holds a photo where it is.
   const [held, setHeld] = useState(false);
-  const { likedIds, ready: likesReady, setLiked } = usePostLikes();
-  // Liked or not when the like counts were loaded (once the set is known).
-  const [likedAtLoad, setLikedAtLoad] = useState<Record<string, boolean>>({});
+  const { likedIds, ready: likesReady, signedIn, setLiked } = usePostLikes();
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -434,13 +432,6 @@ const ConcertReel: React.FC<ConcertReelProps> = ({
     else strip.scrollLeft = target;
   }, [index, count]);
 
-  // The like count each moment was loaded with already includes this
-  // person's like if they had given it: remember which, once known.
-  useEffect(() => {
-    if (!likesReady || !active || likedAtLoad[active.id] !== undefined) return;
-    setLikedAtLoad(previous => ({ ...previous, [active.id]: likedIds.has(active.id) }));
-  }, [likesReady, active, likedIds, likedAtLoad]);
-
   useEffect(() => {
     const tap = tapRef.current;
     return () => {
@@ -452,7 +443,14 @@ const ConcertReel: React.FC<ConcertReelProps> = ({
   }, []);
 
   const liked = active ? likedIds.has(active.id) : false;
-  const likeCount = active ? likesShown(active.moment.likes ?? 0, likedAtLoad[active.id] ?? liked, liked) : 0;
+  // Same rule as the viewer (likesShown): the count as loaded, moved by this
+  // person's ♥. Signed in with the likes still on their way: as it came.
+  const loadedLikes = active?.moment.likes ?? 0;
+  const likeCount = !active
+    ? 0
+    : signedIn && !likesReady
+      ? loadedLikes
+      : likesShown(loadedLikes, active.moment.likedByMe === true, liked);
 
   const showBurst = () => {
     window.clearTimeout(burstTimerRef.current);
