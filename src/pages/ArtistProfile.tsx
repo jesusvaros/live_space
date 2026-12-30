@@ -29,6 +29,9 @@ import { askForAccount } from '../auth/askForAccount';
 
 type ArtistTab = 'shows' | 'moments' | 'about';
 
+// How many moments the profile shows (the latest).
+const ARTIST_MOMENTS_MAX = 24;
+
 type ArtistSnapshot = {
   artist: ArtistProfileArtist;
   upcoming: ArtistProfileEvent[];
@@ -143,8 +146,9 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ artistId, embedded }) => 
         setLoading(false);
 
         const allMoments = eventIds.length > 0
-          ? await fetchPostCards({ eventIds })
-              .then(rows => rows.slice(0, 24) as PostWithSetlist[])
+          // The latest ones only: the server cuts the list, not the phone.
+          ? await fetchPostCards({ eventIds, from: 0, to: ARTIST_MOMENTS_MAX - 1 })
+              .then(rows => rows as PostWithSetlist[])
               .catch(momentsError => {
                 console.warn('Failed to load artist moments', momentsError);
                 return cached?.moments ?? [];

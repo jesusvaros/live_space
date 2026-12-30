@@ -10,7 +10,7 @@ import AppShell from '../components/AppShell';
 import { NAV_CLEARANCE } from '../components/BottomNav';
 import ShareSheet from '../components/ShareSheet';
 import UploadsSheet from '../components/UploadsSheet';
-import { IconBookmark, IconBookmarkFilled, IconCamera, IconCheckCircle, IconChevronRight, IconInfo, IconQrCode, IconShare, IconTicket, IconUser } from '../components/icons';
+import { IconBookmark, IconBookmarkFilled, IconCamera, IconCheckCircle, IconChevronRight, IconImage, IconInfo, IconPlay, IconQrCode, IconShare, IconTicket, IconUser } from '../components/icons';
 import { goingLabel, useGoingCounts } from '../features/events/goingCounts';
 import DetailHeader from '../components/ui/DetailHeader';
 import { fetchEventCardById } from '../data/eventQueries';
@@ -28,7 +28,6 @@ import FriendsGoingRow from '../features/friends/FriendsGoingRow';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
 import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
-import { useEventMerchStands } from '../features/merch/useEventMerchStands';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
 import {
   attendanceStoreVersion,
@@ -40,16 +39,18 @@ import {
 } from '../features/events/attendanceSync';
 import EventUploadButton from '../features/events/EventUploadButton';
 import { useEventUploadBar } from '../features/events/useEventUploadBar';
-import ConcertPlayer, { type SeekRequest } from '../features/moments/ConcertPlayer';
+import ConcertReel, { type ReelSeek } from '../features/moments/ConcertReel';
+import { buildReel, filterReel, reelHasBothKinds, type ReelFilter, type ReelItem } from '../features/moments/reelItems';
 import { useConcertMoments, useConcertTimeline } from '../features/moments/useConcertTimeline';
 import type { Clip } from '../features/moments/concertTimeline';
-import EventSetlist, { UnplacedMoments } from '../features/events/EventSetlist';
+import EventSetlist from '../features/events/EventSetlist';
 import { useFirstContent } from '../lib/perfTiming';
 import EventHero from '../features/events/EventHero';
 import EventDescription from '../features/events/EventDescription';
 import { uploadCountdown } from '../features/events/uploadCountdown';
 import EventPhotos from '../features/photos/EventPhotos';
 import { useHiddenPostIds } from '../features/photos/postCollections';
+import { useInView } from '../shared/hooks/useInView';
 import { withoutHidden } from '../features/photos/photoAlbums';
 import { stageIsMostlyVisible } from '../features/moments/stageParallax';
 import { track } from '../features/analytics/analytics';
@@ -68,7 +69,6 @@ const ACTION_BAR_BOTTOM = 'bottom-[calc(76px+env(safe-area-inset-bottom,0px))]';
 // «Podrás subir…» shows on the day of the concert, not weeks before.
 const UPLOAD_HINT_WINDOW_MS = 12 * 60 * 60 * 1000;
 const CLEAR_NAV = 'calc(84px + env(safe-area-inset-bottom, 0px))';
-const CLEAR_NAV_AND_BAR = 'calc(146px + env(safe-area-inset-bottom, 0px))';
 
 type EventDetailData = Event & {
   organizer?: Profile | null;
@@ -99,13 +99,13 @@ const kickerDate = (date: Date, timeTbc = false) => {
   return [dayWord(date), full, time].filter(Boolean).join(' · ').toUpperCase();
 };
 
-// The player's own controls: small dark pills, mono labels (like the
-// stage chip), clearly apart from the per-clip ♥ / report buttons.
-const STAGE_PILL =
-  'flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-black/45 px-3.5 font-mono text-[12px] font-semibold uppercase tracking-[0.06em] text-white backdrop-blur';
-
-type StageSheet = 'setlist' | 'merch';
-type StageView = 'videos' | 'photos';
+// «Todo · Vídeos · Fotos» over the reel, only when the concert has both: a
+// shape next to each word, never a colour of its own.
+const REEL_FILTERS: { key: ReelFilter; label: string; icon: React.ReactNode }[] = [
+  { key: 'all', label: 'Todo', icon: null },
+  { key: 'videos', label: 'Vídeos', icon: <IconPlay size={13} /> },
+  { key: 'photos', label: 'Fotos', icon: <IconImage size={13} /> },
+];
 
 const EventDetail: React.FC = () => {
   const navigate = useNavigate();
@@ -125,13 +125,13 @@ const EventDetail: React.FC = () => {
   const [loading, setLoading] = useState(() => !readCache(eventCacheKey(id)));
   const [error, setError] = useState('');
   const [setlist, setSetlist] = useState<EventSetlistEntry[]>([]);
-  const [seekRequest, setSeekRequest] = useState<SeekRequest>(null);
+  const [seekRequest, setSeekRequest] = useState<ReelSeek>(null);
   const [playingSongId, setPlayingSongId] = useState<string | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [uploadsOpen, setUploadsOpen] = useState(false);
-  const [sheet, setSheet] = useState<StageSheet | null>(null);
-  // The stage's two big views, switched by the tabs at its top.
-  const [stageView, setStageView] = useState<StageView>('videos');
+  const [setlistOpen, setSetlistOpen] = useState(false);
+  // What the reel shows; only offered when the concert has videos and photos.
+  const [reelFilter, setReelFilter] = useState<ReelFilter>('all');
   const [followed, setFollowed] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   // The server's answer; a tap on this device (attendanceSync) shows over it.
@@ -189,8 +189,9 @@ const EventDetail: React.FC = () => {
   const moments = useMemo(() => withoutHidden(loadedMoments, hiddenIds, moment => moment.id), [loadedMoments, hiddenIds]);
   const heroRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
-  const photosRef = useRef<HTMLDivElement | null>(null);
   const [stageInView, setStageInView] = useState(false);
+  // Any of the stage on screen: its first clip may start loading.
+  const [stageNear, setStageNear] = useState(false);
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
   const [viewportHeight, setViewportHeight] = useState<number | null>(null);
   useFirstContent('concert', Boolean(event));
@@ -310,28 +311,41 @@ const EventDetail: React.FC = () => {
   const eventStart = useMemo(() => (event ? new Date(event.starts_at) : null), [event]);
   const eventEnd = useMemo(() => (event?.ends_at ? new Date(event.ends_at) : null), [event]);
 
-  // The player and its timeline are videos only: photos live in «Fotos».
-  const videoMoments = useMemo(() => moments.filter(moment => moment.mediaType !== 'image'), [moments]);
+  // Videos and photos share one timeline: the reel shows them in the order
+  // they happened.
   const { timeline, reportDuration } = useConcertTimeline({
-    moments: videoMoments,
+    moments,
     setlist,
     startsAt: event?.starts_at ?? null,
     endsAt: event?.ends_at ?? null,
     currentUserId: user?.id ?? null,
   });
 
-  // Clips per setlist song, in concert order (tapping a song plays its first).
+  const reel = useMemo(() => (timeline ? buildReel(timeline, setlist) : []), [timeline, setlist]);
+  const reelBothKinds = useMemo(() => reelHasBothKinds(reel), [reel]);
+  const activeFilter: ReelFilter = reelBothKinds ? reelFilter : 'all';
+  const reelItems = useMemo(() => filterReel(reel, activeFilter), [reel, activeFilter]);
+  const hasStage = reel.length > 0;
+
+  // Moments per setlist song, in concert order, as the reel names them: the
+  // song they were tagged with, else the one playing at their hour (tapping
+  // a song goes to its first).
   const clipsBySong = useMemo(() => {
+    const clips = new Map((timeline?.clips || []).map(clip => [clip.id, clip]));
     const map = new Map<string, Clip[]>();
-    for (const clip of timeline?.clips || []) {
-      const songId = clip.moment.songId;
-      if (!songId) continue;
+    for (const item of reel) {
+      const clip = clips.get(item.id);
+      const songId = item.song?.songId;
+      if (!clip || !songId) continue;
       map.set(songId, [...(map.get(songId) || []), clip]);
     }
     return map;
-  }, [timeline]);
+  }, [timeline, reel]);
 
-  const hasStage = Boolean(timeline && timeline.clips.length > 0);
+  // The photo albums sit a screen below the reel: they (and their pictures)
+  // wait until the page is scrolled near them, or a link asks for them.
+  const [albumsSentinel, albumsNear] = useInView<HTMLSpanElement>();
+
 
   // The stage is exactly one screen of the page's scroller tall.
   useEffect(() => {
@@ -351,11 +365,15 @@ const EventDetail: React.FC = () => {
     const stage = stageRef.current;
     if (!hasStage || !scroller || !stage || typeof IntersectionObserver === 'undefined') {
       setStageInView(false);
+      setStageNear(false);
       return undefined;
     }
     const observer = new IntersectionObserver(
       entries => {
-        for (const entry of entries) setStageInView(stageIsMostlyVisible(entry.intersectionRatio));
+        for (const entry of entries) {
+          setStageInView(stageIsMostlyVisible(entry.intersectionRatio));
+          setStageNear(entry.isIntersecting);
+        }
       },
       { root: scroller, threshold: [0, 0.3, 0.6, 0.9, 1] },
     );
@@ -381,18 +399,15 @@ const EventDetail: React.FC = () => {
   useEffect(() => {
     if (!openPhotos || openedPhotosRef.current || loading || momentsLoading || !event) return;
     openedPhotosRef.current = true;
-    if (stageRef.current) {
-      setStageView('photos');
-      window.setTimeout(() => contentRef.current?.scrollTo({ top: photosRef.current?.offsetTop ?? 0, behavior: 'auto' }), 60);
-    } else {
-      window.setTimeout(() => document.getElementById('event-photos-title')?.scrollIntoView({ block: 'start' }), 60);
-    }
+    window.setTimeout(() => document.getElementById('event-photos-title')?.scrollIntoView({ block: 'start' }), 60);
   });
 
-  // A song tapped in the setlist sheet: play it, back on the stage.
+  // A song tapped in the setlist: its first moment, back on the reel (shown
+  // whatever the filter was).
   const playClip = (clip: Clip) => {
-    setSeekRequest({ clipId: clip.id, nonce: Date.now() });
-    setSheet(null);
+    if (!reelItems.some(item => item.id === clip.id)) setReelFilter('all');
+    setSeekRequest({ id: clip.id, nonce: Date.now() });
+    setSetlistOpen(false);
     scrollToStage();
   };
 
@@ -407,7 +422,7 @@ const EventDetail: React.FC = () => {
     [setlist],
   );
 
-  const onActiveSongChange = useCallback((songId: string | null) => setPlayingSongId(songId), []);
+  const onActiveMoment = useCallback((item: ReelItem | null) => setPlayingSongId(item?.song?.songId ?? null), []);
 
   // No account needed to start an upload: it is asked for only on publishing.
   const openUpload = (songOrdinal?: number) => {
@@ -481,13 +496,19 @@ const EventDetail: React.FC = () => {
   const lived = hasStarted && (setlist.length > 0 || moments.length > 0);
   const attendanceTarget: 'going' | 'attended' = isPastEvent ? 'attended' : 'going';
   const attendanceActive = shownAttendance === attendanceTarget;
-  // With something to play the page ends with the full-screen stage: nothing
-  // below it, and its controls (setlist, photos, merch, «+ Subir») live in
-  // the player.
+  // With moments, the reel takes one screen right under the poster; its
+  // panel holds the setlist and «+ Subir». The photo albums and the merch
+  // follow below it.
   const stageMode = lived && hasStage;
+  // Until the moments answer we do not know which page this is (reel or
+  // not): nothing of either is drawn, so nothing jumps when they arrive.
+  const awaitingMoments = momentsLoading && !stageMode;
+  // Under the reel the albums wait to be scrolled to; without it they are
+  // right under the poster (or just the invitation to upload).
+  const showAlbums = stageMode ? albumsNear || openPhotos : !awaitingMoments;
   // After the concert the bottom bar is only «Sube lo que grabaste» (or its
   // progress / Reintentar): gone for someone who already uploaded here, and
-  // on the stage, where «+ Subir» is one of the player's controls.
+  // with the reel, whose panel has the one «+ Subir».
   const uploadMode = isPastEvent || lived;
   const cancelled = scheduleState(schedule) === 'cancelled';
   const tickets = event && !isPastEvent ? ticketLink(event) : null;
@@ -506,13 +527,7 @@ const EventDetail: React.FC = () => {
       ? uploadCountdown(eventStart, now, event?.timezone || 'Europe/Madrid')
       : null;
   const showBottomBar = !cancelled && (!uploadMode || (uploadBar.visible && !stageMode));
-  const bottomClearance = showBottomBar ? CLEAR_NAV_AND_BAR : CLEAR_NAV;
-  const pagePadding = stageMode
-    ? ''
-    : showBottomBar
-      ? 'pb-[calc(156px+env(safe-area-inset-bottom,0px))]'
-      : NAV_CLEARANCE;
-  const merchStands = useEventMerchStands(id, event?.starts_at ?? null, stageMode);
+  const pagePadding = showBottomBar ? 'pb-[calc(156px+env(safe-area-inset-bottom,0px))]' : NAV_CLEARANCE;
   // «12 van»: only the number, only from 2 people, only before the concert.
   const goingIds = useMemo(() => (event && !isPastEvent ? [event.id] : []), [event, isPastEvent]);
   const goingCount = useGoingCounts(goingIds).get(event?.id ?? '') ?? 0;
@@ -545,28 +560,23 @@ const EventDetail: React.FC = () => {
     </button>
   );
 
-  // «Vídeos · Fotos» at the top of the stage, between back and share.
-  const stageTabs = (
-    <div role="tablist" aria-label="Vídeos o fotos" className="flex rounded-full bg-black/55 p-1 backdrop-blur-md">
-      {(['videos', 'photos'] as const).map(key => (
+  // «Todo · Vídeos · Fotos» between back and share, while the reel is on
+  // screen and only when the concert has both.
+  const reelTabs = (
+    <div role="tablist" aria-label="Qué momentos ver" className="flex rounded-full bg-black/55 p-1 backdrop-blur-md">
+      {REEL_FILTERS.map(option => (
         <button
-          key={key}
+          key={option.key}
           type="button"
           role="tab"
-          aria-selected={stageView === key}
-          onClick={() => {
-            setStageView(key);
-            // One page, one scroll: jump to where the chosen view starts.
-            window.requestAnimationFrame(() => {
-              const target = key === 'videos' ? stageRef.current : photosRef.current;
-              if (target) contentRef.current?.scrollTo({ top: target.offsetTop, behavior: 'auto' });
-            });
-          }}
-          className={`min-h-9 rounded-full px-4 text-[13px] font-bold transition-colors ${
-            stageView === key ? 'bg-app-ink text-app-bg' : 'text-white/75'
+          aria-selected={activeFilter === option.key}
+          onClick={() => setReelFilter(option.key)}
+          className={`flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold transition-colors ${
+            activeFilter === option.key ? 'bg-app-ink text-app-bg' : 'text-white/75'
           }`}
         >
-          {key === 'videos' ? 'Vídeos' : 'Fotos'}
+          {option.icon}
+          {option.label}
         </button>
       ))}
     </div>
@@ -595,9 +605,9 @@ const EventDetail: React.FC = () => {
       hideUploadPill={eventUploads.summary.state !== 'idle'}
       contentRef={contentRef}
       contentWrapperClassName={false}
-      // No scroll snapping: the stage is the end of the page, reached by
-      // scrolling down, never pulled back to.
-      contentClassName="event-detail-content"
+      // The reel is one screen tall: stopping near it settles on it
+      // (proximity, never mandatory: the page scrolls past freely).
+      contentClassName="event-detail-content snap-y snap-proximity"
     >
       <PullToRefreshIndicator {...pull} />
       <NewMomentsButton
@@ -615,7 +625,7 @@ const EventDetail: React.FC = () => {
             title={heroTitle}
             scrollRef={contentRef}
             overlay={stageInView}
-            center={stageMode ? stageTabs : undefined}
+            center={stageMode && reelBothKinds && stageInView ? reelTabs : undefined}
             actions={shareButton}
           />
 
@@ -636,130 +646,91 @@ const EventDetail: React.FC = () => {
                 />
               </div>
 
-              {stageMode && timeline ? (
+              {stageMode ? (
                 <section
                   ref={stageRef}
-                  aria-label="El concierto, a pantalla completa"
-                  className={`relative z-10 mt-5 overflow-hidden bg-black ${stageView === 'photos' ? 'hidden' : ''}`}
+                  aria-label="El concierto, momento a momento"
+                  className="relative z-10 mt-5 snap-start overflow-hidden bg-black"
                   style={{ height: viewportHeight ? `${viewportHeight}px` : '100dvh' }}
                 >
-                  <ConcertPlayer
-                    timeline={timeline}
-                    title={heroTitle}
-                    seekRequest={seekRequest}
-                    onActiveSongChange={onActiveSongChange}
+                  <ConcertReel
+                    items={reelItems}
+                    inView={stageInView && pageVisible}
+                    near={stageNear && pageVisible}
+                    seek={seekRequest}
+                    onActiveChange={onActiveMoment}
                     onDuration={reportDuration}
-                    inView={stageInView && pageVisible && stageView === 'videos'}
-                    bottomClearance={bottomClearance}
-                    actions={
-                      <>
-                        <button type="button" aria-haspopup="dialog" onClick={() => setSheet('setlist')} className={STAGE_PILL}>
-                          Setlist
-                          {setlist.length > 0 ? <span className="text-white/55">{setlist.length}</span> : null}
-                        </button>
-                        {merchStands.length > 0 ? (
-                          <button type="button" aria-haspopup="dialog" onClick={() => setSheet('merch')} className={STAGE_PILL}>
-                            Merch
-                          </button>
-                        ) : null}
-                        <span className="min-w-0 flex-1" />
-                        <EventUploadButton variant="pill" large bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
-                      </>
-                    }
+                    bottomClearance={CLEAR_NAV}
+                    setlistCount={setlist.length}
+                    onOpenSetlist={() => setSetlistOpen(true)}
+                    upload={<EventUploadButton variant="pill" large bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />}
                   />
                 </section>
               ) : null}
-              {stageMode && timeline && stageView === 'photos' ? (
-                // «Fotos»: part of the page, the same scroll as the poster above.
-                <div ref={photosRef} className="relative z-10 min-h-[100dvh] bg-app-bg pt-[calc(60px+env(safe-area-inset-top,0px))]">
+
+              {/* Below the reel (or straight under the poster while nobody
+                  has uploaded): the photo albums, the setlist, the merch. */}
+              <div className="relative z-10 bg-app-bg">
+                {stageMode ? null : awaitingMoments ? (
+                  <SkeletonRegion label="Cargando momentos" className="mx-4 mt-5">
+                    <Skeleton className="h-[120px] w-full" />
+                  </SkeletonRegion>
+                ) : showBottomBar ? null : (
+                  // Nothing yet: no empty stage, just a small way in (only
+                  // when the bottom bar is not already offering it).
+                  <div className="px-4 pt-5">
+                    <button
+                      type="button"
+                      onClick={() => openUpload()}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full border border-app-line bg-app-surface pl-1.5 pr-4 text-sm font-semibold text-app-ink"
+                    >
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-app-accent text-[#14151a]">
+                        <IconCamera size={16} />
+                      </span>
+                      ¿Estuviste? Sube lo que grabaste
+                    </button>
+                  </div>
+                )}
+
+                {momentsError && <p className="px-4 pt-2 text-sm text-rose-400">{momentsError}</p>}
+
+                {/* Reached a little before the albums come up. */}
+                {stageMode ? (
+                  <span ref={albumsSentinel} aria-hidden="true" className="pointer-events-none absolute -top-[240px] left-0 h-px w-px" />
+                ) : null}
+                {showAlbums ? (
                   <EventPhotos
                     moments={moments}
                     currentUserId={user?.id ?? null}
                     onDeleted={removeMoment}
                     songs={photoSongs}
-                    onUpload={() => openUpload()}
-                    hideTitle
+                    onUpload={hasStarted && !stageMode ? () => openUpload() : undefined}
                   />
-                  {/* «+ Subir» and its progress, at the bottom while scrolling the photos. */}
-                  <div className="pointer-events-none sticky bottom-0 z-20 flex justify-end px-3 pt-3" style={{ paddingBottom: bottomClearance }}>
-                    <div className="pointer-events-auto flex w-full min-w-0 justify-end">
-                      <EventUploadButton variant="pill" bar={uploadBar} onUpload={() => openUpload()} onOpenUploads={() => setUploadsOpen(true)} />
-                    </div>
-                  </div>
+                ) : null}
+
+                <div className="px-4 pt-4 empty:hidden">
+                  <VenueFeedbackPrompt eventId={event.id} />
                 </div>
-              ) : null}
-              {stageMode && timeline ? null : (
-                // Nothing to play yet: the setlist and the rest below the poster.
-                <div className="relative z-10 bg-app-bg">
-                  {momentsLoading ? (
-                    <SkeletonRegion label="Cargando momentos" className="mx-4 mt-5">
-                      <Skeleton className="h-[120px] w-full" />
-                    </SkeletonRegion>
-                  ) : videoMoments.length === 0 ? (
-                    // No clips yet: no empty stage, just a small way in
-                    // (only when the bottom bar is not already offering it).
-                    showBottomBar ? null : <div className="px-4 pt-5">
-                      <button
-                        type="button"
-                        onClick={() => openUpload()}
-                        className="inline-flex min-h-11 items-center gap-2 rounded-full border border-app-line bg-app-surface pl-1.5 pr-4 text-sm font-semibold text-app-ink"
-                      >
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-app-accent text-[#14151a]">
-                          <IconCamera size={16} />
-                        </span>
-                        ¿Estuviste? Sube lo que grabaste
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="px-4 pt-5">
-                      <p className="font-display text-xl font-bold text-app-ink">Sube lo que grabaste</p>
-                      <p className="mt-1 text-sm text-[#c9c5bd]">
-                        {timeline && timeline.unplaced.length > 0
-                          ? 'Los momentos de este concierto no tienen hora: están más abajo.'
-                          : 'Lo que subáis se monta aquí como un solo vídeo, canción a canción.'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => openUpload()}
-                        className="mt-3 min-h-11 rounded-full bg-app-accent px-4 text-sm font-bold text-[#14151a]"
-                      >
-                        ¿La grabaste? Sube el primero
-                      </button>
-                    </div>
-                  )}
 
-                  {momentsError && <p className="px-4 pt-2 text-sm text-rose-400">{momentsError}</p>}
-
-                  <EventPhotos
-                    moments={moments}
-                    currentUserId={user?.id ?? null}
-                    onDeleted={removeMoment}
-                    songs={photoSongs}
-                    onUpload={hasStarted ? () => openUpload() : undefined}
+                {/* With the reel the setlist is one tap away, in its sheet. */}
+                {stageMode || awaitingMoments ? null : (
+                  <>
+                    <h2 className="px-4 pt-5 font-display text-xl font-bold text-app-ink">El concierto, canción a canción</h2>
+                    {setlistContent}
+                  </>
+                )}
+                {engagementError && <p className="px-4 pt-3 text-sm text-rose-400">{engagementError}</p>}
+                <div className="px-4 pt-5 empty:hidden">
+                  <EventMerchSection
+                    eventId={event.id}
+                    startsAt={event.starts_at}
+                    endsAt={event.ends_at}
+                    venueName={venue?.name ?? null}
+                    attending={shownAttendance !== null}
+                    onAttend={markGoingForMerch}
                   />
-
-                  <UnplacedMoments moments={timeline?.unplaced ?? []} fallbackTitle={heroTitle} />
-
-                  <div className="px-4 pt-4 empty:hidden">
-                    <VenueFeedbackPrompt eventId={event.id} />
-                  </div>
-
-                  {/* Sharing lives in the top bar only. */}
-                  <h2 className="px-4 pt-5 font-display text-xl font-bold text-app-ink">El concierto, canción a canción</h2>
-                  {setlistContent}
-                  {engagementError && <p className="px-4 pt-3 text-sm text-rose-400">{engagementError}</p>}
-                  <div className="px-4 pt-5 empty:hidden">
-                    <EventMerchSection
-                      eventId={event.id}
-                      startsAt={event.starts_at}
-                      endsAt={event.ends_at}
-                      venueName={venue?.name ?? null}
-                      attending={shownAttendance !== null}
-                      onAttend={markGoingForMerch}
-                    />
-                  </div>
                 </div>
-              )}
+              </div>
             </div>
           ) : (
             <div className={pagePadding}>
@@ -935,35 +906,13 @@ const EventDetail: React.FC = () => {
       )}
 
       {stageMode && event ? (
-        <>
-          <Modal isOpen={sheet === 'setlist'} onDidDismiss={() => setSheet(null)} initialBreakpoint={0.8} title="Setlist">
-            <div className="max-h-[85dvh] overflow-y-auto pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-3">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden />
-              <h3 className="px-4 font-display text-lg font-bold text-app-ink">El concierto, canción a canción</h3>
-              {setlistContent}
-              <UnplacedMoments moments={timeline?.unplaced ?? []} fallbackTitle={heroTitle} />
-              <div className="px-4 pt-4 empty:hidden">
-                <VenueFeedbackPrompt eventId={event.id} />
-              </div>
-            </div>
-          </Modal>
-
-          <Modal isOpen={sheet === 'merch'} onDidDismiss={() => setSheet(null)} initialBreakpoint={0.9} title="Merch del concierto">
-            <div className="max-h-[90dvh] overflow-y-auto px-4 pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-3">
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden />
-              <EventMerchSection
-                eventId={event.id}
-                startsAt={event.starts_at}
-                endsAt={event.ends_at}
-                venueName={venue?.name ?? null}
-                attending={shownAttendance !== null}
-                onAttend={markGoingForMerch}
-                initialStands={merchStands}
-              />
-              {engagementError && <p className="pt-3 text-sm text-rose-400">{engagementError}</p>}
-            </div>
-          </Modal>
-        </>
+        <Modal isOpen={setlistOpen} onDidDismiss={() => setSetlistOpen(false)} initialBreakpoint={0.8} title="Setlist">
+          <div className="max-h-[85dvh] overflow-y-auto pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-3">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden />
+            <h3 className="px-4 font-display text-lg font-bold text-app-ink">El concierto, canción a canción</h3>
+            {setlistContent}
+          </div>
+        </Modal>
       ) : null}
 
       <ShareSheet isOpen={showShare} onClose={() => setShowShare(false)} link={shareUrl} />

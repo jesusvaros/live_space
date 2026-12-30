@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IconFlag, IconMap, IconMic } from '../icons';
+import { devicePixels, sizedImage } from '../../media/imageSize';
 import { initials, pickPalette } from './generated';
 
 type AvatarProps = {
@@ -14,15 +15,19 @@ type AvatarProps = {
   badge?: boolean;
 };
 
+const AVATAR_MAX_CSS = 96;
+
 // Photo when there is one (and it loads); otherwise initials on the name's
 // poster colours.
 const Avatar: React.FC<AvatarProps> = ({ name, src, className = 'h-12 w-12', rounded, kind, badge = false }) => {
   const [failed, setFailed] = useState<string | null>(null);
   const palette = pickPalette(name);
   const shape = (rounded ?? (kind ? 'xl' : 'full')) === 'full' ? 'rounded-full' : 'rounded-xl';
+  // No avatar is drawn bigger than this: ask the host for that copy, not
+  // the 1000 px original (an artist's picture from Deezer).
   const image = src && failed !== src ? (
     <img
-      src={src}
+      src={sizedImage(src, devicePixels(AVATAR_MAX_CSS))}
       alt={name}
       loading="lazy"
       onError={() => setFailed(src)}

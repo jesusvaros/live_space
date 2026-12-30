@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { EventSetlistEntry } from '../../lib/types';
-import ConcertPlayer from '../../features/moments/ConcertPlayer';
+import ConcertReel from '../../features/moments/ConcertReel';
+import { buildReel } from '../../features/moments/reelItems';
 import { buildConcertTimeline, type TimelineMoment } from '../../features/moments/concertTimeline';
 import EventPhotos from '../../features/photos/EventPhotos';
 
-// DEV ONLY (mounted under import.meta.env.DEV in App.tsx): the concert player
+// DEV ONLY (mounted under import.meta.env.DEV in App.tsx): the concert reel
 // with invented moments — overlaps, gaps, photos, a moment placed by its song
 // and one without time — to work on the screen without real data.
 
@@ -92,21 +93,22 @@ const TimelinePlayground: React.FC = () => {
     () => buildConcertTimeline({ moments, setlist, startsAt: STARTS, endsAt: ENDS, currentUserId: 'tu' }),
     [],
   );
+  const reel = useMemo(() => buildReel(timeline, setlist), [timeline]);
+  const [note, setNote] = useState('');
   return (
     <div className="h-dvh overflow-y-auto bg-app-bg pb-32">
       {/* One screen tall, like the stage on the concert page. */}
       <section className="relative h-dvh">
-        <ConcertPlayer
-          timeline={timeline}
-          title="Los Planetas"
+        <ConcertReel
+          items={reel}
+          inView
+          setlistCount={setlist.length}
+          onOpenSetlist={() => setNote('setlist')}
           onView={id => console.info('[dev] vista contada', id)}
-          stageChip={
-            <span className="block truncate rounded-full bg-black/55 px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase text-app-ink">
-              Los Planetas · Sala Mock · Ayer
-            </span>
-          }
+          bottomClearance="12px"
         />
       </section>
+      {note ? <p className="px-4 pt-2 font-mono text-[11px] text-white/40">[dev] {note}</p> : null}
       <EventPhotos moments={moments} currentUserId="tu" onDeleted={id => console.info('[dev] eliminada', id)} />
       <p className="px-4 pt-4 font-mono text-[11px] text-white/40">
         Mock · {timeline.unplaced.length} sin hora: {timeline.unplaced.map(item => `@${item.userName}`).join(', ')}

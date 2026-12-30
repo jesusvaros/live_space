@@ -58,6 +58,13 @@ export default {
           '0%': { opacity: '0', transform: 'translateY(28px) scale(0.98)' },
           '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
         },
+        // The concert reel: the song that starts, over the picture for a moment.
+        'reel-song': {
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '14%': { opacity: '1', transform: 'translateY(0)' },
+          '76%': { opacity: '1', transform: 'translateY(0)' },
+          '100%': { opacity: '0', transform: 'translateY(0)' },
+        },
         // The ♥ that pops on the concert player after a double tap.
         'like-burst': {
           '0%': { opacity: '0', transform: 'scale(0.6)' },
@@ -67,6 +74,7 @@ export default {
         },
       },
       animation: {
+        'reel-song': 'reel-song 2.4s ease-out both',
         'fade-up': 'fade-up 0.6s ease-out both',
         'timeline-fade': 'timeline-fade 0.35s ease',
         'like-burst': 'like-burst 0.7s ease-out both',

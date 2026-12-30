@@ -21,7 +21,7 @@ type ReportMomentButtonProps = {
   authorLabel?: string;
   // 'round' sits in the full-screen viewer's action column; 'row' under a moment.
   // 'none' draws no button: the sheet is opened from somewhere else (`open`).
-  variant?: 'round' | 'row' | 'none';
+  variant?: 'round' | 'icon' | 'row' | 'none';
   open?: boolean;
   onClose?: () => void;
 };
@@ -61,6 +61,16 @@ const ReportMomentButton: React.FC<ReportMomentButtonProps> = ({ postId, authorI
       className="flex h-12 w-12 items-center justify-center rounded-full bg-black/40 text-app-ink"
     >
       <IconFlag size={20} />
+    </button>
+  ) : variant === 'icon' ? (
+    // Among other plain icons (the concert reel's row): no disc behind it.
+    <button
+      type="button"
+      aria-label="Reportar o bloquear"
+      onClick={() => setOpen(true)}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-app-ink"
+    >
+      <IconFlag size={19} />
     </button>
   ) : (
     <button
