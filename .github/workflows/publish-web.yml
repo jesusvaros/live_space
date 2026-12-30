@@ -82,6 +82,8 @@ jobs:
       # dist-site is the finished static site (vercel.json included); the
       # project has no build step on Vercel. VERCEL_ORG_ID/VERCEL_PROJECT_ID
       # pick the project without a committed .vercel/ folder.
+      # --archive=tgz: the site is some 9000 small files and the free plan
+      # takes 5000 file uploads a day; as one archive it does not count them.
       - name: Deploy to Vercel
         if: steps.configured.outputs.ready == 'true'
-        run: npx --yes vercel@65.3.1 deploy dist-site --prod --yes --token "$VERCEL_TOKEN"
+        run: npx --yes vercel@65.3.1 deploy dist-site --prod --yes --archive=tgz --token "$VERCEL_TOKEN"
