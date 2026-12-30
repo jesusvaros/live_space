@@ -48,7 +48,9 @@ const safeStats = (ids: string[]) =>
 // «Conciertos pasados» of an artist or a venue. Nothing is read until the
 // section is about to scroll into view, so it never weighs on the page's first
 // load; then a page at a time with «Ver más». Concerts with fan moments say how
-// many and show the newest one.
+// many, and that is all: the only image on a card is the concert's own cover
+// (poster, else the artist's or the venue's image, else the generated one).
+// A fan's photo is never shown here, it lives in the concert's moments.
 const PastConcertsSection: React.FC<PastConcertsSectionProps> = ({
   ownerKey,
   fetchPage,
@@ -177,16 +179,6 @@ const PastConcertsSection: React.FC<PastConcertsSectionProps> = ({
                       </span>
                     ) : null}
                   </span>
-                  {moments?.latestThumbnailUrl ? (
-                    <span className="relative block h-[56px] w-[56px] shrink-0 overflow-hidden rounded-lg bg-app-bg">
-                      <CoverImage
-                        sources={[moments.latestThumbnailUrl]}
-                        alt="Último momento"
-                        className="absolute inset-0 h-full w-full object-cover"
-                        fallback={null}
-                      />
-                    </span>
-                  ) : null}
                 </button>
               </li>
             );

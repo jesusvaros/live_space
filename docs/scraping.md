@@ -569,11 +569,11 @@ pequeños; la app nunca pide el original si hay copia. Ver
 [Media → Portadas de concierto en R2](./media.md#portadas-de-concierto-en-r2).
 
 Por encima de todo eso, las vistas `v_subject_artists` y `v_subject_venues`
-ponen como portada la última foto del público con la reutilización permitida
-(`posts.allow_reuse`, autor con perfil público) y exponen el crédito en
-`avatar_credit` / `cover_credit`; la app lo imprime como «Foto @usuario». Orden:
-foto subida al perfil, imagen manual, foto del público, imagen de catálogo o
-fuente. Si no hay ninguna, la app dibuja el cartel generado.
+eligen la imagen en este orden: foto subida al propio perfil, imagen manual,
+imagen de catálogo o fuente. Si no hay ninguna, la app dibuja el cartel
+generado. Una foto del público nunca hace de avatar ni de portada
+(`20261125006000_no_fan_photos_on_profiles.sql`); `avatar_credit` /
+`cover_credit` siguen en las vistas, siempre nulos.
 Encontrar un artista en una agenda española no demuestra su nacionalidad: las
 altas sin identidad verificada usan `country_code = ZZ` hasta el enriquecimiento.
 

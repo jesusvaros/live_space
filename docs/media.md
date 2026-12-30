@@ -263,9 +263,11 @@ tiene reglas de caché, añadir `/posters/*` como `/v/*`.
 
 **App** (`src/lib/eventCover.ts`, `src/components/ui/CoverImage.tsx`): listas y
 mapa piden miniatura → grande → original; la ficha pide grande → original →
-miniatura; al final, la foto del cabeza de cartel y el cartel generado
-(`GeneratedPoster`). Una foto del público nunca hace de portada, ni en las
-tarjetas ni en el mapa (las consultas de tarjeta ya no traen `media_assets`).
+miniatura; al final, la foto propia del cabeza de cartel, la imagen propia de
+la sala y el cartel generado (`GeneratedPoster`). Una foto del público nunca
+hace de portada ni acompaña a la tarjeta, ni en las listas ni en el mapa (las
+consultas de tarjeta ya no traen `media_assets`); «Conciertos pasados» solo
+dice cuántos momentos hay (`get_event_moment_stats` ya no devuelve miniatura).
 Cada `<img>` de portada lleva `loading="lazy"` (salvo el héroe, que va con
 `fetchpriority="high"`), `decoding="async"`, el color de superficie de fondo
 mientras carga y salta a la siguiente URL en `onError`. Si un original de una

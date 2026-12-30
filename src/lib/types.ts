@@ -46,7 +46,7 @@ export interface Artist {
   city: string | null;
   bio: string | null;
   avatar_url: string | null;
-  // "@username" when the avatar is a fan photo.
+  // Always null: a fan photo is never the avatar (kept for the view's column).
   avatar_credit?: string | null;
   genres: string[];
   external_links: Record<string, string>;
@@ -80,9 +80,9 @@ export interface VenuePlace {
   longitude: number | null;
   website_url: string | null;
   photos: string[];
-  // Profile photo, hand-picked image, fan photo or source image, in that order.
+  // Profile photo, hand-picked image or source image, in that order. Never a fan photo.
   cover_image_url?: string | null;
-  // "@username" when the cover is a fan photo.
+  // Always null: a fan photo is never the cover (kept for the view's column).
   cover_credit?: string | null;
   created_by: string | null;
   created_at: string;
