@@ -29,8 +29,10 @@ export type ViewerMoment = {
   avatarUrl: string | null;
   capturedAt: string | null;
   songTitle: string | null;
-  // ♥ count when the list it came from carries it (the concert's); else null.
+  // ♥ count as the list it came from loaded it; null when that list has none.
   likes: number | null;
+  // Whether that count already included the viewer's own ♥ (see likesShown).
+  likedAtLoad: boolean;
   // Imported Instagram / TikTok / YouTube clip: plays on its platform.
   external: ExternalMomentPost | null;
   event: ViewerEvent | null;
@@ -50,6 +52,7 @@ export type MomentRow = ExternalMomentPost & {
   song_title?: string | null;
   resolved_song_title?: string | null;
   like_count?: number | null;
+  liked_by_me?: boolean | null;
   profiles?: { username?: string | null; display_name?: string | null; avatar_url?: string | null } | null;
   events?: {
     id?: string;
@@ -98,6 +101,7 @@ export const fromPostRow = (row: MomentRow, card?: EventListItem | null): Viewer
   capturedAt: row.captured_at || row.created_at || null,
   songTitle: row.resolved_song_title || row.song_title || null,
   likes: typeof row.like_count === 'number' ? row.like_count : null,
+  likedAtLoad: row.liked_by_me === true,
   external: row.source && EXTERNAL_SOURCES.includes(row.source) ? row : null,
   event: viewerEvent(row, card),
 });
@@ -107,9 +111,12 @@ export const fromTimelineMoment = (moment: TimelineMoment, card?: EventListItem 
   if (moment.post) {
     const row = moment.post as unknown as MomentRow;
     const base = fromPostRow(row, card);
+    // The concert counts its own likes; a row of v_post_cards brings its own.
+    const fromRow = base.likes !== null;
     return {
       ...base,
-      likes: base.likes ?? moment.likes ?? null,
+      likes: fromRow ? base.likes : moment.likes ?? null,
+      likedAtLoad: fromRow ? base.likedAtLoad : moment.likedByMe === true,
       author: base.author ?? (moment.userName ? `@${moment.userName}` : null),
       avatarUrl: base.avatarUrl ?? moment.avatarUrl ?? null,
     };
@@ -126,6 +133,7 @@ export const fromTimelineMoment = (moment: TimelineMoment, card?: EventListItem 
     capturedAt: moment.capturedAt || moment.createdAt || null,
     songTitle: null,
     likes: moment.likes ?? null,
+    likedAtLoad: moment.likedByMe === true,
     external: null,
     event: card ? viewerEvent({ event_id: card.id }, card) : null,
   };

@@ -28,6 +28,7 @@ import NewMomentsButton from '../features/moments/NewMomentsButton';
 import { usePullToRefresh } from '../shared/pullToRefresh/usePullToRefresh';
 import PullToRefreshIndicator from '../shared/pullToRefresh/PullToRefreshIndicator';
 import { useStartUpload } from '../features/upload/UploadLauncher';
+import { usePostLikes } from '../features/photos/usePostLikes';
 
 const PAGE_SIZE = 8;
 const DEFAULT_FEED_CITY = 'Madrid';
@@ -227,7 +228,7 @@ const Feed: React.FC = () => {
   const [error, setError] = useState('');
   const [hasMore, setHasMore] = useState(true);
   const [songNumbers, setSongNumbers] = useState<Record<string, number>>({});
-  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const { likedIds, setLiked } = usePostLikes();
   const [shareId, setShareId] = useState<string | null>(null);
   // While there are few public moments the tab shows the week's concerts
   // (with the latest clips on top) instead of a thin feed.
@@ -436,41 +437,10 @@ const Feed: React.FC = () => {
     };
   }, [posts]);
 
-  useEffect(() => {
-    if (!user || posts.length === 0) return;
-    let cancelled = false;
-    supabase
-      .from('post_likes')
-      .select('post_id')
-      .eq('profile_id', user.id)
-      .in('post_id', posts.map(post => post.id))
-      .then(({ data }) => {
-        if (cancelled) return;
-        setLikedIds(new Set((data || []).map((row: any) => row.post_id as string)));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [posts, user]);
-
-  const toggleLike = async (postId: string) => {
-    if (!user) {
-      navigate('/welcome');
-      return;
-    }
-    const wasLiked = likedIds.has(postId);
-    const apply = (liked: boolean) =>
-      setLikedIds(prev => {
-        const next = new Set(prev);
-        if (liked) next.add(postId);
-        else next.delete(postId);
-        return next;
-      });
-    apply(!wasLiked);
-    const { error: likeError } = wasLiked
-      ? await supabase.from('post_likes').delete().eq('post_id', postId).eq('profile_id', user.id)
-      : await supabase.from('post_likes').insert({ post_id: postId, profile_id: user.id });
-    if (likeError) apply(wasLiked);
+  // The shared ♥ set (post_likes): the same one the viewer and the concert
+  // reel use, so a like given here shows there and the other way round.
+  const toggleLike = (postId: string) => {
+    setLiked(postId, !likedIds.has(postId));
   };
 
   // Photos of a concert become one gallery slide (where its first photo

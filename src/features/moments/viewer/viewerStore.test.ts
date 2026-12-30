@@ -12,7 +12,9 @@ const moment = (id: string): ViewerMoment => ({
   author: '@lucia',
   avatarUrl: null,
   capturedAt: null,
-  songTitle: null, likes: null,
+  songTitle: null,
+  likes: null,
+  likedAtLoad: false,
   external: null,
   event: null,
 });

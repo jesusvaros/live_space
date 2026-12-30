@@ -204,9 +204,6 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
   toggleRef.current = playback.toggle;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // Whether each moment was already liked when its count was read, so the
-  // number moves with what the person does here.
-  const likedBase = useRef(new Map<string, boolean>());
   const closing = useRef(0);
 
   useEffect(() => () => window.clearTimeout(closing.current), []);
@@ -369,8 +366,7 @@ const MomentViewer: React.FC<MomentViewerProps> = ({ moments: allMoments, startI
     if (item.likes === null) return null;
     // Signed in but the likes are still on their way: the number as it came.
     if (user && !likesReady) return item.likes;
-    if (!likedBase.current.has(item.id)) likedBase.current.set(item.id, liked);
-    return likesShown(item.likes, likedBase.current.get(item.id) ?? false, liked);
+    return likesShown(item.likes, item.likedAtLoad, liked);
   };
 
   const card = (item: ViewerMoment, active: boolean) => {

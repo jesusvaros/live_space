@@ -111,6 +111,23 @@ describe('fromTimelineMoment', () => {
     expect(fromPostRow(row()).likes).toBeNull();
   });
 
+  it('reads the ♥ count and whether yours is in it from a v_post_cards row', () => {
+    expect(fromPostRow(row({ like_count: 3, liked_by_me: true }))).toMatchObject({ likes: 3, likedAtLoad: true });
+    expect(fromPostRow(row({ like_count: 0, liked_by_me: false }))).toMatchObject({ likes: 0, likedAtLoad: false });
+    // An older cached row: no number, nothing to subtract.
+    expect(fromPostRow(row())).toMatchObject({ likes: null, likedAtLoad: false });
+  });
+
+  it('keeps the count and "liked when loaded" from the same source', () => {
+    // The concert counted 7 with yours in it; its row says nothing.
+    expect(fromTimelineMoment({ ...moment, likes: 7, likedByMe: true, post: row() as unknown as TimelineMoment['post'] }))
+      .toMatchObject({ likes: 7, likedAtLoad: true });
+    // The row has its own number: that pair wins, never one from each.
+    expect(fromTimelineMoment({ ...moment, likes: 7, likedByMe: true, post: row({ like_count: 2, liked_by_me: false }) as unknown as TimelineMoment['post'] }))
+      .toMatchObject({ likes: 2, likedAtLoad: false });
+    expect(fromTimelineMoment({ ...moment, likes: 7, likedByMe: true })).toMatchObject({ likes: 7, likedAtLoad: true });
+  });
+
   it('prefers the row when there is one', () => {
     const withPost = { ...moment, post: row({ profiles: null }) as unknown as TimelineMoment['post'] };
     const result = fromTimelineMoment(withPost);

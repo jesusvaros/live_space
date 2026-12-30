@@ -8,7 +8,7 @@ import type { PostWithSetlist } from '../lib/types';
 import { withoutBlocked } from '../features/blocks/blocking';
 import { useBlockedUserIds } from '../features/blocks/useBlockedUsers';
 import type { TimelineMoment } from '../features/moments/concertTimeline';
-import { MOMENT_COLUMNS, toTimelineMoment } from '../features/moments/useConcertTimeline';
+import { toTimelineMoment } from '../features/moments/useConcertTimeline';
 import PhotoGrid from '../features/photos/PhotoGrid';
 import { fromTimelineMoment, openMomentViewer } from '../features/moments/viewer';
 import { eventCacheKey, readCache } from '../data/pageCache';
@@ -31,9 +31,11 @@ const fetchSavedPage = async (userId: string, from: number) => {
   if (error) throw error;
   const ids = (likes || []).map(row => (row as { post_id: string }).post_id);
   if (ids.length === 0) return { items: [] as TimelineMoment[], more: false };
+  // v_post_cards: each moment with its ♥ count and its concert (name, venue),
+  // so the viewer needs nothing else.
   const { data: posts, error: postsError } = await supabase
-    .from('v_event_posts_with_setlist')
-    .select(MOMENT_COLUMNS)
+    .from('v_post_cards')
+    .select('*')
     .in('id', ids);
   if (postsError) throw postsError;
   const byId = new Map(((posts || []) as unknown as PostWithSetlist[]).map(post => [post.id, post]));

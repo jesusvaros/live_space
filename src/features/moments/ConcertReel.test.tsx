@@ -9,8 +9,9 @@ vi.mock('./viewer', () => ({
   openMomentViewer: (options: unknown) => openMomentViewer(options),
   fromTimelineMoment: (moment: TimelineMoment) => ({ id: moment.id }),
 }));
+const likes = vi.hoisted(() => ({ liked: new Set<string>(), ready: true }));
 vi.mock('../photos/usePostLikes', () => ({
-  usePostLikes: () => ({ likedIds: new Set<string>(), ready: true, signedIn: true, setLiked: () => true }),
+  usePostLikes: () => ({ likedIds: likes.liked, ready: likes.ready, signedIn: true, setLiked: () => true }),
 }));
 vi.mock('../community', () => ({ ReportMomentButton: () => null }));
 vi.mock('../socialImport', () => ({ ExternalMomentCard: () => null }));
@@ -60,6 +61,8 @@ describe('ConcertReel', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined);
     openMomentViewer.mockClear();
+    likes.liked = new Set();
+    likes.ready = true;
   });
   afterEach(() => {
     cleanup();
@@ -75,6 +78,31 @@ describe('ConcertReel', () => {
     expect(thumb(1).getAttribute('aria-current')).toBe('true');
     // A photo has no sound to turn on.
     expect(screen.queryByRole('button', { name: 'Activar sonido' })).toBeNull();
+  });
+
+  it('adds your ♥ to the count only when the count did not have it', () => {
+    // Liked somewhere else (the viewer) after the concert loaded 2 without it.
+    likes.liked = new Set(['a']);
+    const view = renderReel();
+    expect(screen.getByRole('button', { name: 'Quitar me gusta (3)' })).toBeTruthy();
+    view.unmount();
+    // The 2 already had yours: still 2, and 1 once you take it back.
+    const mine = ITEMS.map(entry => (entry.id === 'a' ? { ...entry, moment: { ...entry.moment, likedByMe: true } } : entry));
+    const again = renderReel({ items: mine });
+    expect(screen.getByRole('button', { name: 'Quitar me gusta (2)' })).toBeTruthy();
+    likes.liked = new Set();
+    again.rerender(
+      <MemoryRouter>
+        <ConcertReel items={mine} inView setlistCount={8} onOpenSetlist={() => undefined} onView={() => undefined} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Me gusta (1)' })).toBeTruthy();
+  });
+
+  it('shows the count as it came while your likes are still loading', () => {
+    likes.ready = false;
+    renderReel({ items: ITEMS.map(entry => ({ ...entry, moment: { ...entry.moment, likedByMe: true } })) });
+    expect(screen.getByRole('button', { name: 'Me gusta (2)' })).toBeTruthy();
   });
 
   it('goes to the moment tapped in the film strip', () => {

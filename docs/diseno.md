@@ -101,9 +101,13 @@ al sitio exacto (scroll incluido) sin recargar nada.
   seguir. No sale en tus propios momentos. Sin sesión abre la hoja de crear
   cuenta. A quién sigues se lee una vez por sesión (`viewerFollow.ts`), no por
   momento.
-- **♥.** Siempre en la tarjeta. Lleva número cuando la lista que abrió el visor
-  ya lo trae (los momentos del concierto); las rejillas de perfil, sala y
-  artista aún no lo traen y enseñan solo el corazón.
+- **♥.** Siempre en la tarjeta, con su número venga de donde venga: cada fila
+  de `v_post_cards` trae `like_count` y `liked_by_me` (si tu ♥ ya está en esa
+  cuenta), y la página del concierto los lee juntos en su propia petición. El
+  número que se enseña es siempre «el que llegó, menos el tuyo si ya estaba,
+  más el tuyo si ahora lo tienes» (`likesShown`), así que el carrete y el visor
+  dicen lo mismo aunque des ♥ en uno y abras el otro. Qué te gusta vive en un
+  único almacén (`postCollections`), que también usa Momentos.
 - **Quién lo abre.** Las rejillas de momentos de perfil, sala, artista y
   festival (`MomentsByConcert`, `MomentGrid`), «Lo último del público» de
   Momentos, «Sin hora exacta» del concierto y «Guardadas». Cada una llama a
@@ -193,5 +197,5 @@ sala y perfil (`MomentsByConcert`, `MomentGrid`, `PhotoGrid`):
   descarga nada mientras el carrete no está en pantalla. Un vídeo sin
   miniatura saca su primer fotograma solo cuando su tesela entra en pantalla.
 - **Sin pedir de más.** El perfil de artista pide al servidor solo sus 24
-  momentos más recientes; sin sesión, la página del concierto no llama a
-  `get_event_page` (anónimo siempre falla) y lee el setlist directamente.
+  momentos más recientes; la página del concierto llega en una sola llamada
+  (`get_event_page`), con sesión o sin ella.
