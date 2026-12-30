@@ -91,9 +91,20 @@ export const dateBlock = (event: EventListItem, now: Date) => {
 /** «21:30», in Madrid time like the date block. */
 export const timeLabel = (iso: string) => timeFormat.format(new Date(iso));
 
-/** A row's time: «21:30», or «Ahora» once the concert has started and is still on. */
+/** What a concert shows in place of a time its source has not announced. */
+export const TIME_TBC_LABEL = 'Hora por confirmar';
+
+/**
+ * A row's time: «21:30», or «Ahora» once the concert has started and is still
+ * on. A concert without a time (`time_tbc`, anchored at 20:00) never claims
+ * either: it says so.
+ */
 export const startLabel = (event: EventListItem, now: Date) =>
-  startMs(event) <= now.getTime() && isStillOn(event, now) ? 'Ahora' : timeLabel(event.starts_at);
+  event.time_tbc
+    ? TIME_TBC_LABEL
+    : startMs(event) <= now.getTime() && isStillOn(event, now)
+      ? 'Ahora'
+      : timeLabel(event.starts_at);
 
 // --- Weeks -------------------------------------------------------------------
 

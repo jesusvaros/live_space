@@ -131,11 +131,14 @@ export const seedSources: SeedSource[] = [
   // Small venues of the local scene, reviewed 2026-10-27: public agenda and
   // robots.txt allow it. Sala Villanos stays out: its robots.txt blocks
   // every crawler but the search engines.
+  // Its calendar also lists the private hire ad («Actividades») on every
+  // day of the year, exhibitions and the month's poster.
   source('Café La Palma', 'https://cafelapalma.com/', 'Madrid', 'https://cafelapalma.com/', {
     parserKey: 'tribe-events-api',
     ready: true,
     reviewedAt: LOCAL_SCENE_REVIEW,
     structuredDataVerified: true,
+    categoryAllowlist: ['Concierto', 'Clubbing'],
   }),
   source('Sala Galileo Galilei', 'https://salagalileo.es/programacion/', 'Madrid', 'https://salagalileo.es/', {
     ready: true,

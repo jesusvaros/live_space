@@ -46,7 +46,7 @@ export const jimmyGlassAgendaParser: VenueParser = {
             title,
             url: anchor.href,
             date: when[1],
-            time: when[2] || '21:30',
+            time: when[2] || '',
           }];
         });
         const next = Array.from(document.querySelectorAll<HTMLAnchorElement>('.navigation a[href]')).find((link) =>
@@ -74,7 +74,7 @@ export const jimmyGlassAgendaParser: VenueParser = {
         sourceEventUrl: event.url,
         sourceEventId: event.postId ? `post-${event.postId}` : new URL(event.url).pathname,
         title: event.title,
-        dateText: `${event.date} ${event.time}`,
+        dateText: `${event.date} ${event.time}`.trim(),
         venueName: source.name,
         city: source.city || undefined,
         artistNames: billArtistNames(jimmyGlassArtistTitle(event.title)),

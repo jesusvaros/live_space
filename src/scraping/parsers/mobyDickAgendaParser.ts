@@ -47,7 +47,7 @@ export const mobyDickAgendaParser: VenueParser = {
       // A January night listed under a December header belongs to next year.
       const year = headerMonth && month < headerMonth - 6 ? headerYear + 1 : headerYear;
       const time = block.date.match(/\.\s*(\d{1,2})(?:[:.](\d{2}))?\s*h/i);
-      const dateText = madridDateText(year, month, Number(date[1]), time ? `${time[1]}:${time[2] || '00'}` : '21:00');
+      const dateText = madridDateText(year, month, Number(date[1]), time ? `${time[1]}:${time[2] || '00'}` : undefined);
       const iso = dateText?.replace(/^(\d{2})\/(\d{2})\/(\d{4}).*$/, '$3-$2-$1');
       if (!dateText || !iso || iso < today) return [];
 

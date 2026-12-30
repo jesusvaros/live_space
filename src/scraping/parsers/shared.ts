@@ -311,20 +311,24 @@ export const lineupFromTitle = (title: string | null | undefined): string[] => {
 
 // Madrid wall-clock "dd/mm/yyyy HH:MM", which parseDateTextToIso reads with an
 // explicit year. Venue agendas list a show after midnight under the night it
-// belongs to, so `nextDay` moves it to its real calendar day.
+// belongs to, so `nextDay` moves it to its real calendar day. Without a time
+// it is the day alone: a parser never makes one up, and the event is
+// published as «hora por confirmar».
 export const madridDateText = (
   year: number,
   month: number,
   day: number,
-  time = '20:00',
+  time?: string,
   nextDay = false,
 ): string | undefined => {
   const valid = new Date(Date.UTC(year, month - 1, day));
   if (valid.getUTCMonth() !== month - 1 || valid.getUTCDate() !== day) return undefined;
   const date = new Date(Date.UTC(year, month - 1, day + (nextDay ? 1 : 0)));
-  const [hour, minute] = time.split(/[:h.]/);
   const pad = (value: number | string | undefined) => String(value || 0).padStart(2, '0');
-  return `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} ${pad(hour)}:${pad(minute)}`;
+  const dayText = `${pad(date.getUTCDate())}/${pad(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+  if (!time) return dayText;
+  const [hour, minute] = time.split(/[:h.]/);
+  return `${dayText} ${pad(hour)}:${pad(minute)}`;
 };
 
 // Today in Madrid as yyyy-mm-dd, to drop past nights from a listing.

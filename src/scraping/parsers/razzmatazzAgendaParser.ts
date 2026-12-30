@@ -25,13 +25,13 @@ export const razzmatazzAgendaParser: VenueParser = {
 
         const date = sourceEventUrl.match(/\/agenda\/(\d{2})-(\d{2})-(\d{4})-/);
         if (!date) return [];
-        const time = (card.textContent || '').match(/\b(\d{1,2}:\d{2})\s*H\b/i)?.[1] || '20:00';
+        const time = (card.textContent || '').match(/\b(\d{1,2}:\d{2})\s*H\b/i)?.[1] || '';
 
         return [{
           sourceUrl,
           sourceEventUrl,
           title,
-          dateText: `${date[1]}/${date[2]}/${date[3]} ${time}`,
+          dateText: `${date[1]}/${date[2]}/${date[3]} ${time}`.trim(),
           venueName,
           city,
           imageUrl: (() => { const img = card.querySelector<HTMLImageElement>('img'); return img ? (img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || img.getAttribute('src') || '').trim() || undefined : undefined; })(),

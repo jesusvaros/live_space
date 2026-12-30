@@ -3,7 +3,8 @@ import { normalizeStagingEvent } from '../normalize/normalizeEvent.js';
 import type { NormalizedEvent } from '../types/domain.js';
 import type { ScrapeSource, StagingEventRecord } from '../types/scrape.js';
 import { Logger } from '../utils/logger.js';
-import { buildDecisionContext, decideByConfidence, NON_MUSIC_RE } from './confidenceDecision.js';
+import { buildDecisionContext, decideByConfidence } from './confidenceDecision.js';
+import { isNonConcertTitle } from './nonConcertFilter.js';
 
 export type TriageRule = 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6';
 
@@ -83,7 +84,7 @@ export const planTriage = (
     if (normalizedEvent.startsAt && new Date(normalizedEvent.startsAt).getTime() < now.getTime()) {
       return decide('R3', 'rejected', normalizedEvent);
     }
-    if (NON_MUSIC_RE.test(normalizedEvent.canonicalName)) return decide('R4', 'rejected', normalizedEvent);
+    if (isNonConcertTitle(normalizedEvent.canonicalName)) return decide('R4', 'rejected', normalizedEvent);
 
     const decision = decideByConfidence(normalizedEvent, context);
     if (decision.reviewStatus === 'approved' && normalizedEvent.eventType === 'concert') {

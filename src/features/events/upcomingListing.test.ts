@@ -146,4 +146,12 @@ describe('startLabel', () => {
     // Over (a venue's agenda keeps today's): its time again.
     expect(startLabel(concert('over', utc('2026-11-30T11:00')), NOW)).toBe('12:00');
   });
+
+  it('never shows a time, nor «Ahora», for a concert whose time is not announced', () => {
+    // Anchored at 20:00 by the pipeline: before, at and after that hour.
+    const tbc = (id: string, startsAt: Date) => concert(id, startsAt, { time_tbc: true });
+    expect(startLabel(tbc('later', utc('2026-12-05T19:00')), NOW)).toBe('Hora por confirmar');
+    expect(startLabel(tbc('tonight', NOW), NOW)).toBe('Hora por confirmar');
+    expect(startLabel(tbc('on', utc('2026-11-30T17:00')), NOW)).toBe('Hora por confirmar');
+  });
 });

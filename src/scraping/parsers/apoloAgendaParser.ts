@@ -16,14 +16,14 @@ export const apoloAgendaParser: VenueParser = {
         if (!title || !anchor) return [];
 
         const encodedDate = anchor.href.match(/-(\d{4})(\d{2})(\d{2})-\d+(?:$|[?#])/);
-        const time = meta.match(/\b(\d{1,2}:\d{2})\b/)?.[1] || '20:00';
+        const time = meta.match(/\b(\d{1,2}:\d{2})\b/)?.[1] || '';
         let previous: Element | null = root.previousElementSibling;
         while (previous && !previous.classList.contains('c-results__date')) {
           previous = previous.previousElementSibling;
         }
         const visibleDate = previous?.textContent?.replace(/\s+/g, ' ').trim();
         const dateText = encodedDate
-          ? `${encodedDate[3]}/${encodedDate[2]}/${encodedDate[1]} ${time}`
+          ? `${encodedDate[3]}/${encodedDate[2]}/${encodedDate[1]} ${time}`.trim()
           : `${visibleDate || ''} ${time}`.trim();
 
         return [{

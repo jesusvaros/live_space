@@ -5,7 +5,7 @@ import type { EventRow, NormalizedEvent } from '../types/domain.js';
 import { Logger } from '../utils/logger.js';
 
 const EVENT_SELECT =
-  'id,name,normalized_name,venue_place_id,starts_at,source_url,source_id,source_external_id,image_url,image_source,tour_name';
+  'id,name,normalized_name,venue_place_id,starts_at,time_tbc,source_url,source_id,source_external_id,image_url,image_source,tour_name';
 
 // Only facts the source states overwrite the event; an empty capture never
 // clears a ticket link or prices set earlier.
@@ -47,6 +47,30 @@ export const withoutManagerLocks = (
   );
 };
 
+// The time of day follows the source in two cases only, so a real time is
+// never replaced by a guess:
+//  - the event had no time («hora por confirmar») and the source now states
+//    one: the start moves to it, with the page the source now links.
+//  - the same source that created the event now gives the day without a time
+//    (a parser used to fill in "21:00"): the event is marked, its start kept.
+// A postponed event keeps its dates (events_protect_schedule_changes).
+export const timeUpdates = (
+  event: Pick<NormalizedEvent, 'startsAt' | 'timeTbc' | 'sourceUrl'>,
+  current: Pick<EventRow, 'starts_at' | 'time_tbc' | 'source_id' | 'source_url' | 'manager_locked_fields'>,
+  sourceId: string,
+): Record<string, unknown> => {
+  if (!event.startsAt || (current.manager_locked_fields ?? []).includes('starts_at')) return {};
+  if (current.time_tbc && !event.timeTbc) {
+    return {
+      starts_at: event.startsAt,
+      time_tbc: false,
+      ...(event.sourceUrl && event.sourceUrl !== current.source_url ? { source_url: event.sourceUrl } : {}),
+    };
+  }
+  if (!current.time_tbc && event.timeTbc && current.source_id === sourceId) return { time_tbc: true };
+  return {};
+};
+
 export type UpsertEventResult = {
   row: EventRow;
   created: boolean;
@@ -85,6 +109,7 @@ export const upsertEvent = async (
     }
     Object.assign(updates, offerUpdates(event));
     Object.assign(updates, imageUpdates(event, match.match));
+    Object.assign(updates, timeUpdates(event, match.match, sourceId));
     const allowedUpdates = withoutManagerLocks(updates, match.match);
     if (Object.keys(allowedUpdates).length === 0) {
       return {
@@ -130,6 +155,7 @@ export const upsertEvent = async (
       normalized_name: event.normalizedName,
       city,
       starts_at: event.startsAt,
+      time_tbc: event.timeTbc ?? false,
       genres: [],
       is_free: event.offer?.isFree ?? false,
       price_tiers: event.offer?.priceTiers ?? [],

@@ -78,4 +78,9 @@ describe('deterministic staging decisions', () => {
       decideByConfidence({ ...eventAt(0.99), canonicalName: 'Real Madrid - Liga Endesa Jornada 7' }, context),
     ).toMatchObject({ reviewStatus: 'rejected', reasons: ['non-music'] });
   });
+
+  it('never publishes a venue ad, even a row approved earlier and decided without context', () => {
+    const ad = { ...eventAt(0.99), canonicalName: 'CELEBRA TU EVENTO EN CAFÉ LA PALMA' };
+    expect(decideByConfidence(ad)).toEqual({ reviewStatus: 'rejected', shouldPublish: false, reasons: ['non-music'] });
+  });
 });

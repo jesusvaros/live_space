@@ -31,15 +31,32 @@ const recordsFromDocument = (document: string): JsonRecord[] => {
   }
 };
 
+// The arena lists a concert at 00:00 until its time is announced (the page
+// then moves from …/8-5-2027/00:00 to …/8-5-2027/20:30). Nothing starts at
+// midnight there, so 00:00 is a day without a time: the date alone, which
+// the pipeline publishes as «hora por confirmar».
 const dateTextFromUrl = (url: string): string | undefined => {
   try {
     const pathname = decodeURIComponent(new URL(url).pathname);
     const match = pathname.match(/\/(\d{1,2})-(\d{1,2})-(\d{4})\/(\d{1,2}):(\d{2})(?:\/|$)/);
     if (!match) return undefined;
-    return `${match[1]}/${match[2]}/${match[3]} ${match[4]}:${match[5]}`;
+    const day = `${match[1]}/${match[2]}/${match[3]}`;
+    return Number(match[4]) === 0 && match[5] === '00' ? day : `${day} ${match[4]}:${match[5]}`;
   } catch {
     return undefined;
   }
+};
+
+// `<time datetime="2027-05-08T20:30:00+02:00">`: the local day, and the
+// instant unless it is the 00:00 placeholder.
+const readCardTime = (value: string | undefined): { day: string; dateText: string; startsAt: string | null } | null => {
+  const match = value?.trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!match) return null;
+  const day = `${match[1]}-${match[2]}-${match[3]}`;
+  if (match[4] === '00' && match[5] === '00') {
+    return { day, dateText: `${Number(match[3])}/${Number(match[2])}/${match[1]}`, startsAt: null };
+  }
+  return { day, dateText: value!.trim(), startsAt: value!.trim() };
 };
 
 const isLikelyNonConcert = (title: string): boolean =>
@@ -56,17 +73,21 @@ export const parseMovistarArenaCards = (
     if (!title || !href || isLikelyNonConcert(title)) continue;
 
     const sourceEventUrl = new URL(href, source.base_url).toString();
-    const dateText = card.startsAt?.trim() || dateTextFromUrl(sourceEventUrl);
+    const cardTime = readCardTime(card.startsAt);
+    const dateText = cardTime?.dateText ?? dateTextFromUrl(sourceEventUrl);
     if (!dateText) continue;
 
     const key = `${sourceEventUrl}|${dateText}`;
+    // The id carries the day, never the time: the same concert keeps its
+    // identity when its time is announced and its URL changes.
+    const day = cardTime?.day ?? dateText.split(' ')[0];
     events.set(key, {
       sourceUrl: source.base_url,
       sourceEventUrl,
-      sourceEventId: card.eventId ? `${card.eventId}:${dateText}` : key,
+      sourceEventId: card.eventId ? `${card.eventId}:${day}` : key,
       title,
       dateText,
-      startsAt: card.startsAt || null,
+      startsAt: cardTime?.startsAt ?? null,
       venueName: source.name,
       city: source.city ?? undefined,
       artistNames: artistNamesFromTitle(title),

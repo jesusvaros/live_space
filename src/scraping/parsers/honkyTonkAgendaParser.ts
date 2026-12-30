@@ -42,7 +42,7 @@ export const honkyTonkAgendaParser: VenueParser = {
         // ("08/11/2027" on the November 2026 page).
         const itemYear = Number(date[2]) === target.getUTCMonth() + 1 ? target.getUTCFullYear() : Number(date[3]);
         if (`${itemYear}-${date[2]}-${date[1]}` < today) continue;
-        const hour = time ? Number(time[1]) : 21;
+        const hour = time ? Number(time[1]) : null;
         events.push({
           sourceUrl: source.base_url,
           sourceEventUrl: item.url,
@@ -52,8 +52,8 @@ export const honkyTonkAgendaParser: VenueParser = {
             itemYear,
             Number(date[2]),
             Number(date[1]),
-            time ? `${time[1]}:${time[2]}` : '21:30',
-            hour < 6,
+            time ? `${time[1]}:${time[2]}` : undefined,
+            hour !== null && hour < 6,
           ),
           venueName: source.name,
           city: source.city || undefined,

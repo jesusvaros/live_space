@@ -54,6 +54,11 @@ const MONTHS: Record<string, number> = {
 
 const SPAIN_TIMEZONE = 'Europe/Madrid';
 
+// The hour a concert is anchored to when its source gives only the day. It
+// keeps the event sorted among the evening's concerts and "not started" until
+// then; `timeTbc` tells the app not to show it as a real time.
+export const UNKNOWN_TIME_HOUR = 20;
+
 const getTimeZoneOffset = (date: Date, timeZone: string): number => {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -84,7 +89,7 @@ const buildMadridDate = (
   year: number,
   month: number,
   day: number,
-  hour = 20,
+  hour = UNKNOWN_TIME_HOUR,
   minute = 0
 ): Date => {
   const seed = new Date(Date.UTC(year, month, day, hour, minute, 0));
@@ -103,7 +108,7 @@ const isValidCalendarDate = (year: number, month: number, day: number): boolean 
   );
 };
 
-const parseTime = (value: string): { hour: number; minute: number } => {
+const readClockTime = (value: string): { hour: number; minute: number } | null => {
   // "20:30" and "20h30" first; a dotted "20.30" only when it is not part of a
   // date such as "29.10.2026", which would otherwise read as 29:10.
   const timeMatch =
@@ -114,7 +119,23 @@ const parseTime = (value: string): { hour: number; minute: number } => {
   }
 
   const hourOnlyMatch = value.match(/\b(\d{1,2})\s*h\b/i);
-  return hourOnlyMatch ? { hour: Number(hourOnlyMatch[1]), minute: 0 } : { hour: 20, minute: 0 };
+  return hourOnlyMatch ? { hour: Number(hourOnlyMatch[1]), minute: 0 } : null;
+};
+
+const parseTime = (value: string): { hour: number; minute: number } =>
+  readClockTime(value) ?? { hour: UNKNOWN_TIME_HOUR, minute: 0 };
+
+const ISO_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Whether a date text states a time of day. "12/05/2027" and "2027-05-12" do
+ * not: parseDateTextToIso anchors them at UNKNOWN_TIME_HOUR.
+ */
+export const dateTextHasTime = (input: string | undefined | null): boolean => {
+  const value = cleanupDisplayText(input);
+  if (!value || ISO_DAY_RE.test(value)) return false;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return true;
+  return readClockTime(value) !== null;
 };
 
 export const parseDateTextToIso = (
@@ -124,6 +145,13 @@ export const parseDateTextToIso = (
   const value = cleanupDisplayText(input);
   if (!value) {
     return null;
+  }
+
+  // A bare ISO day is a day in Spain, not midnight UTC (01:00 or 02:00 here).
+  const isoDay = value.match(ISO_DAY_RE);
+  if (isoDay) {
+    const [year, month, day] = [Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3])];
+    return isValidCalendarDate(year, month, day) ? buildMadridDate(year, month, day).toISOString() : null;
   }
 
   // The built-in parser is intentionally limited to ISO-like input here.
@@ -243,6 +271,7 @@ export const mergeAiExtraction = (
   });
 
   const startsAt = baseEvent.startsAt || parseDateTextToIso(aiPayload.starts_at_text);
+  const timeTbc = baseEvent.startsAt ? baseEvent.timeTbc : Boolean(startsAt) && !dateTextHasTime(aiPayload.starts_at_text);
   const canonicalName = cleanupDisplayText(aiPayload.canonical_event_name) || baseEvent.canonicalName;
 
   return {
@@ -250,6 +279,7 @@ export const mergeAiExtraction = (
     canonicalName,
     normalizedName: normalizeForMatching(canonicalName),
     startsAt,
+    timeTbc,
     city: cleanupDisplayText(aiPayload.city) || baseEvent.city,
     eventType: aiPayload.event_type || baseEvent.eventType,
     artists: aiArtists.length > 0 ? aiArtists : baseEvent.artists,
@@ -280,9 +310,12 @@ export const normalizeStagingEvent = (
   // processing date, so reprocessing an old row never jumps it a year ahead.
   const capturedAt = record.created_at ? new Date(record.created_at) : new Date();
   const referenceDate = Number.isNaN(capturedAt.getTime()) ? new Date() : capturedAt;
-  const startsAt =
-    record.extracted_starts_at ||
-    parseDateTextToIso(record.extracted_date_text || description || title, referenceDate);
+  const dateSourceText = record.extracted_date_text || description || title;
+  const startsAt = record.extracted_starts_at || parseDateTextToIso(dateSourceText, referenceDate);
+  // A parser passes `startsAt` only when the source states the time; a date
+  // text without one ("12/05/2027", an all-day calendar entry) is a day whose
+  // time is not known yet.
+  const timeTbc = Boolean(startsAt) && !record.extracted_starts_at && !dateTextHasTime(dateSourceText);
   // A link sent by a user is a ticket page, not the venue's website: a venue
   // created from it gets no website rather than the suggestions source URL.
   const fromUserSuggestion = source.metadata.userSuggestions === true;
@@ -337,6 +370,7 @@ export const normalizeStagingEvent = (
       normalizedName,
       description: description || undefined,
       startsAt,
+      timeTbc,
       city: cleanupDisplayText(record.extracted_city) || source.city || venue.city,
       eventType,
       sourceUrl: record.source_url || source.base_url,

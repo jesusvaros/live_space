@@ -1,3 +1,4 @@
+import { dropNonConcerts } from '../pipeline/nonConcertFilter.js';
 import type { RawScrapedEvent, ScrapeSource } from '../types/scrape.js';
 import { Logger } from '../utils/logger.js';
 import { withBrowserPage } from './browser.js';
@@ -106,12 +107,16 @@ export const fetchSource = async (
 
       const parsedEvents = await parser.parseListPage(page, source);
       const normalized = dedupeRawItems(parsedEvents.map((event) => normalizeRawEvent(source, event)));
+      // Private hire ads, vouchers, the month's poster, a title repeated every
+      // day: never staged, whatever the parser.
+      const { kept, dropped } = dropNonConcerts(normalized);
 
       sourceLogger.info('Fetched source events', {
-        foundCount: normalized.length,
+        foundCount: kept.length,
+        ...(dropped.length > 0 ? { droppedNonConcerts: dropped } : {}),
       });
 
-      return normalized;
+      return kept;
     }
   );
 };

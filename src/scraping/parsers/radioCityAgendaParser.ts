@@ -23,7 +23,7 @@ export const radioCityDateText = (
   const month = match ? MONTHS[match[2].toLowerCase()] : undefined;
   if (!match || !month) return undefined;
   const day = Number(match[1]);
-  const clock = time.match(/\d{1,2}:\d{2}/)?.[0] || '22:30';
+  const clock = time.match(/\d{1,2}:\d{2}/)?.[0] || '';
   const pad = (value: number) => String(value).padStart(2, '0');
   const slug = new URL(url).pathname.match(/-(\d{1,2})-(\d{1,2})-(20\d{2})(?:-\d+)?\/?$/);
   // Copied event pages keep an old slug ("…-15-01-2026" for a 2027 night):
@@ -31,7 +31,7 @@ export const radioCityDateText = (
   const slugYear = slug && Number(slug[1]) === day && Number(slug[2]) === month ? Number(slug[3]) : undefined;
   const year = slugYear && Date.UTC(slugYear, month - 1, day + 1) >= now.getTime() ? slugYear : undefined;
   // Yearless dates use the month name: "05/11 19:30" would read 19 as the year.
-  return year ? `${pad(day)}/${pad(month)}/${year} ${clock}` : `${day} ${MONTH_NAMES[month - 1]} ${clock}`;
+  return (year ? `${pad(day)}/${pad(month)}/${year} ${clock}` : `${day} ${MONTH_NAMES[month - 1]} ${clock}`).trim();
 };
 
 // "SÚA 29/10/2026 - Radiocity" → "SÚA"; "Supernova 21-11-2026" → "Supernova".

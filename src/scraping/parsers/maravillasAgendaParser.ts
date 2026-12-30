@@ -63,7 +63,7 @@ export const maravillasAgendaParser: VenueParser = {
         sourceEventUrl: post.link,
         sourceEventId: String(post.id),
         title,
-        dateText: madridDateText(Number(date[3]), month, Number(date[1]), time ? `${time[1]}:${time[2] || '00'}` : '21:00'),
+        dateText: madridDateText(Number(date[3]), month, Number(date[1]), time ? `${time[1]}:${time[2] || '00'}` : undefined),
         venueName: source.name,
         city: source.city || undefined,
         artistNames: lineupFromTitle(lineup || title),

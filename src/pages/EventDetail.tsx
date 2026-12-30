@@ -26,6 +26,7 @@ import TicketSlot from '../features/tickets/TicketSlot';
 import { ticketLink, ticketLinkLabel } from '../features/tickets/ticketLink';
 import FriendsGoingRow from '../features/friends/FriendsGoingRow';
 import EventScheduleBanner from '../features/events/EventScheduleBanner';
+import { TIME_TBC_LABEL } from '../features/events/upcomingListing';
 import { scheduleState, type EventSchedule } from '../services/eventManagement.service';
 import { useEventMerchStands } from '../features/merch/useEventMerchStands';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
@@ -89,11 +90,12 @@ const dayWord = (date: Date) => {
   return null;
 };
 
-const kickerDate = (date: Date) => {
+const kickerDate = (date: Date, timeTbc = false) => {
   const full = date
     .toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })
     .replace(/[.,]/g, '');
-  const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  // Without an announced time the concert's start is a placeholder (20:00).
+  const time = timeTbc ? TIME_TBC_LABEL : date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   return [dayWord(date), full, time].filter(Boolean).join(' · ').toUpperCase();
 };
 
@@ -570,7 +572,7 @@ const EventDetail: React.FC = () => {
     </div>
   );
 
-  const kicker = eventStart ? kickerDate(eventStart) : null;
+  const kicker = eventStart ? kickerDate(eventStart, event?.time_tbc === true) : null;
 
   const setlistContent = event ? (
     <EventSetlist
