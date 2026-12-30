@@ -16,6 +16,7 @@ import { profileUpdatePayload } from './profileUpdate';
 import { useOnResume } from '../shared/hooks/useAppResume';
 
 const RESUME_REFRESH_MS = 60_000;
+const PROFILE_ROW_RETRY_MS = 1_000;
 
 // The signed-in person's profile is kept across restarts (per user), so the
 // app opens straight into their account instead of waiting for two requests.
@@ -139,37 +140,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         // Load the profile row directly and keep subjects aligned
         const profileKey = `profiles:${userId}`;
+        const readProfileRow = async () => {
+          const { data, error } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', userId)
+            .maybeSingle();
+          if (error) throw error;
+          return data as any;
+        };
         const ensureProfileRow = async () => {
-          const profileRow = await cached(
-            profileKey,
-            async () => {
-              const { data, error } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', userId)
-                .maybeSingle();
-              if (error) throw error;
-              return data as any;
-            },
-            { ttlMs: 30_000 }
-          );
+          const profileRow = await cached(profileKey, readProfileRow, { ttlMs: 30_000 });
           if (profileRow || !mounted || loadingProfileRef.current !== userId) return profileRow;
 
-          const metadata = userRecord.user_metadata ?? {};
-          const { data: createdProfile, error: creationError } = await supabase
-            .from('profiles')
-            .insert({
-              id: userId,
-              username: metadata.username ?? null,
-              display_name: metadata.display_name ?? metadata.displayName ?? null,
-              primary_city: metadata.primary_city ?? metadata.primaryCity ?? null,
-            })
-            .select('*')
-            .single();
-
-          if (creationError) throw creationError;
-          setCached(profileKey, createdProfile, { ttlMs: 30_000 });
-          return createdProfile as any;
+          // The row is created with the account (handle_new_user) and people
+          // have no INSERT on profiles, so the app cannot create it: a missing
+          // row is either a read that raced the sign-up or a broken account.
+          // Say so and read once more instead of attempting an insert.
+          await new Promise(resolve => setTimeout(resolve, PROFILE_ROW_RETRY_MS));
+          if (!mounted || loadingProfileRef.current !== userId) return null;
+          const retried = await readProfileRow();
+          track('profile_row_missing', { recovered: Boolean(retried) });
+          if (retried) setCached(profileKey, retried, { ttlMs: 30_000 });
+          return retried;
         };
 
         const finalProfileData = await ensureProfileRow().finally(markProfileReady);
