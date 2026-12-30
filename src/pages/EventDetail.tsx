@@ -621,7 +621,7 @@ const EventDetail: React.FC = () => {
             {/* The poster: the same before the concert, after it (where it
                 drifts at half speed while the stage below slides over it)
                 and while the rest of the page is on its way. */}
-            <div ref={heroRef} className="relative z-0 will-change-transform">
+            <div ref={heroRef} className={bodyReady && lived ? 'relative z-0 will-change-transform' : undefined}>
               <EventHero
                 event={event}
                 title={heroTitle}
