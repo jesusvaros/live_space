@@ -21,7 +21,7 @@ const ScanConcertFab: React.FC = () => {
     const target = parseScannedUploadValue(value);
     track('qr_scan', { source: 'home_button', valid: Boolean(target) });
     if (!target) {
-      setError('Este QR no es de ningún concierto de Live Space.');
+      setError('Este QR no es de Live Space. El de tu entrada no vale: busca el concierto por su nombre en «Subir».');
       return;
     }
     setOpen(false);
@@ -39,7 +39,7 @@ const ScanConcertFab: React.FC = () => {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Escanear el QR del concierto"
+          aria-label="Escanear el QR del cartel de la sala"
           className="flex h-14 items-center gap-2 rounded-full bg-app-accent px-5 text-sm font-bold text-[#14151a] shadow-xl"
         >
           <IconQrCode size={20} />
@@ -60,7 +60,7 @@ const ScanConcertFab: React.FC = () => {
                 Cerrar
               </button>
             </div>
-            <p className="m-0 text-sm text-white/60">Lo encontrarás en la sala. Te apuntamos al concierto y subes lo que grabes.</p>
+            <p className="m-0 text-sm text-white/60">Es el QR del cartel de Live Space que hay en la sala, no el de tu entrada. Te apuntamos al concierto y subes lo que grabes.</p>
             {open ? <QrScanner onDetected={onDetected} /> : null}
             {error ? <p className="m-0 text-sm text-red-300">{error}</p> : null}
           </div>

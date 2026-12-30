@@ -406,6 +406,27 @@ una búsqueda, lo buscado viaja como nota («Buscaba: …»). Guarda el link en
 lo importa sin IA y sin navegador; la persona recibe un push cuando se publica
 (docs/notificaciones.md, `suggestion_imported`).
 
+**«Tus links»** (`SuggestConcertSheet`, `linkStatusCopy` en
+`src/features/suggestions/suggestEventLink.ts`). La importación es diaria, así
+que la respuesta llega después: al abrir la hoja con sesión se ven los últimos
+cuatro links propios y qué ha sido de cada uno, con una forma por estado
+(reloj, ojo, visto, aviso), para que un link que no supimos leer no sea un
+callejón sin salida:
+
+| `status` | Lo que se lee |
+| --- | --- |
+| `pending` | «En cola»: lo miramos en el próximo repaso, una vez al día |
+| `review` | «En revisión»: lo revisamos a mano y te avisamos (dice si era una sala, un artista o un perfil) |
+| `imported` / `duplicate` | «Añadido» / «Ya estaba», con enlace al concierto, la sala o el artista |
+| `failed` con `past-event` | «No ha entrado»: el concierto ya ha pasado y solo traemos los que están por venir |
+| `failed` (resto) | «No ha entrado»: no pudimos leer la página; que pruebe con la página del concierto |
+
+Se llega desde Explorar (búsqueda sin resultados) y desde Subir («No encuentro
+mi concierto», última tarjeta del carrusel). **Límite conocido:** un link a un
+concierto ya pasado acaba en `failed` (`decideExtraction`, `past-event`) y el
+procesado de staging también descarta lo pasado; quien quiere subir vídeos de
+un concierto antiguo que no está en el catálogo no tiene hoy camino propio.
+
 **Cualquier link** (migración `20261125003000`; el formulario no cambia). La
 gente pega lo que tiene a mano: la página de entradas, pero también la web de
 una sala, su Instagram, el Spotify de un artista o un enlace corto de Google.

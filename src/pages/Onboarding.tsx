@@ -26,7 +26,7 @@ const SLIDES = [
   {
     photo: '/fotos/multitud-escenario.jpg',
     title: ['Revive el concierto', 'desde todo el público.'],
-    text: 'Escanea el QR de la sala y súmate en un minuto.',
+    text: 'Busca tu concierto o escanea el cartel de la sala y súmate en un minuto.',
   },
 ];
 

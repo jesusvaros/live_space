@@ -5,14 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   user: { id: 'user-1' } as { id: string } | null,
   insert: vi.fn(),
+  rows: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('../../auth/AuthPanel', () => ({ default: () => <div>auth-panel</div> }));
-vi.mock('../../lib/supabase', () => ({ supabase: { from: () => ({ insert: mocks.insert }) } }));
+vi.mock('../../lib/supabase', () => ({
+  supabase: {
+    from: () => ({
+      insert: mocks.insert,
+      select: () => ({ order: () => ({ limit: async () => ({ data: mocks.rows, error: null }) }) }),
+    }),
+  },
+}));
 
 import { SuggestConcertSheet } from './SuggestConcert';
-import { suggestErrorToResult } from './suggestEventLink';
+import { linkStatusCopy, suggestErrorToResult } from './suggestEventLink';
 
 const renderSheet = (hint?: string) =>
   render(
@@ -29,6 +37,7 @@ describe('SuggestConcertSheet', () => {
   beforeEach(() => {
     mocks.user = { id: 'user-1' };
     mocks.insert.mockReset().mockResolvedValue({ error: null });
+    mocks.rows = [];
     // Node's own (file-less) localStorage can shadow jsdom's: use a plain one.
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {
@@ -43,7 +52,7 @@ describe('SuggestConcertSheet', () => {
     renderSheet();
     typeLink(' https://dice.fm/event/abc?utm_source=ig&fbclid=x ');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    expect(await screen.findByText(/Gracias\. Lo buscaremos en el próximo repaso de conciertos y te avisamos\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Gracias\. Lo miramos en el próximo repaso de conciertos, una vez al día\./)).toBeInTheDocument();
     expect(mocks.insert).toHaveBeenCalledWith({ url: 'https://dice.fm/event/abc', note: null });
     expect(screen.queryByPlaceholderText(/segundo pase/)).toBeNull();
   });
@@ -75,6 +84,28 @@ describe('SuggestConcertSheet', () => {
     expect(window.localStorage.getItem('live_space.suggest_link_draft')).toContain('https://dice.fm/event/abc');
   });
 
+  it('shows what became of the links already sent, so an unread one is not a dead end', async () => {
+    mocks.rows = [
+      { id: 'a', url: 'https://salax.es/agenda/concierto', url_host: 'salax.es', status: 'review', kind: 'event', error: 'no-structured-data' },
+      { id: 'b', url: 'https://dice.fm/event/viejo', url_host: 'dice.fm', status: 'failed', kind: 'event', error: 'past-event' },
+      { id: 'c', url: 'https://dice.fm/event/nuevo', url_host: 'dice.fm', status: 'imported', kind: 'event', error: null, result_event_id: 'event-1' },
+    ];
+    renderSheet();
+    const list = await screen.findByTestId('my-links');
+    expect(list).toHaveTextContent('salax.es/agenda/concierto');
+    expect(list).toHaveTextContent('Lo revisamos a mano y te avisamos.');
+    expect(list).toHaveTextContent('Ese concierto ya ha pasado');
+    expect(screen.getByRole('button', { name: 'Ver el concierto' })).toBeInTheDocument();
+  });
+
+  it('signed out: no list of links', async () => {
+    mocks.user = null;
+    mocks.rows = [{ id: 'a', url: 'https://dice.fm/event/x', url_host: 'dice.fm', status: 'pending', kind: 'event', error: null }];
+    renderSheet();
+    await waitFor(() => expect(screen.getByPlaceholderText('https://')).toBeInTheDocument());
+    expect(screen.queryByTestId('my-links')).toBeNull();
+  });
+
   it('shows the daily limit', async () => {
     mocks.insert.mockResolvedValue({ error: { code: 'P0001', message: 'rate_limited' } });
     renderSheet();
@@ -92,5 +123,24 @@ describe('suggestErrorToResult', () => {
     expect(suggestErrorToResult({ code: '22023', message: 'invalid_url' })).toBe('invalid_url');
     expect(suggestErrorToResult({ code: 'PGRST205' })).toBe('unavailable');
     expect(suggestErrorToResult({ code: '500' })).toBe('error');
+  });
+});
+
+describe('linkStatusCopy', () => {
+  const row = { status: 'pending', kind: 'event', error: null, eventId: null, venuePlaceId: null, artistId: null } as const;
+
+  it('says where each link stands', () => {
+    expect(linkStatusCopy(row).label).toBe('En cola');
+    expect(linkStatusCopy({ ...row, status: 'review' }).detail).toBe('Lo revisamos a mano y te avisamos.');
+    expect(linkStatusCopy({ ...row, status: 'review', kind: 'venue' }).detail).toBe('Es la web de una sala. Lo revisamos a mano y te avisamos.');
+    expect(linkStatusCopy({ ...row, status: 'failed', error: 'past-event' }).detail).toMatch(/ya ha pasado/);
+    expect(linkStatusCopy({ ...row, status: 'failed', error: 'http-404' }).detail).toMatch(/No hemos podido leer/);
+  });
+
+  it('links to what was added', () => {
+    expect(linkStatusCopy({ ...row, status: 'imported', eventId: 'e1' }).to).toBe('/event/e1');
+    expect(linkStatusCopy({ ...row, status: 'duplicate', venuePlaceId: 'v1' }).to).toBe('/tabs/venue/v1');
+    expect(linkStatusCopy({ ...row, status: 'imported', artistId: 'a1' }).toLabel).toBe('Ver el artista');
+    expect(linkStatusCopy({ ...row, status: 'review', eventId: 'e1' }).to).toBeNull();
   });
 });
