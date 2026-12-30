@@ -145,6 +145,22 @@ Reglas que valen para todas las señales:
 Si aún no sigues a nadie ni hay a quién sugerir, la página es una invitación
 («Trae a tu gente» · Invitar amigos).
 
+## Conciertos en común
+
+En el perfil de otra persona (con sesión, y nunca en el tuyo ni con un
+bloqueo), bajo su bio: «**Vais a coincidir en Morat**» y «**Habéis coincidido
+en 3 conciertos**» (`src/features/coincidences/`, `shared_concerts()`,
+migración `20261231150300_shared_concerts.sql`). Un concierto abre ese
+concierto; varios abren la lista, el más reciente primero. Sin nada en común
+no sale nada.
+
+- **Tú estuviste** si marcaste «Voy»/«Fui» o subiste un momento.
+- **La otra persona**, solo con lo que ya puedes saber: los conciertos de sus
+  momentos publicados (están en su perfil) y, si la sigues y comparte sus
+  planes («Tus planes» ≠ «nadie»), sus «Voy»/«Fui». Con un bloqueo en
+  cualquier sentido o un perfil privado, nada.
+- Devuelve conciertos, nunca quién más estuvo.
+
 ## Ajustes
 
 El engranaje de Perfil abre `/ajustes`: grupos de filas con icono, título, valor

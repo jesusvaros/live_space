@@ -25,6 +25,7 @@ import { personCacheKey, readCache, writeCache } from '../data/pageCache';
 import type { PhotoStats } from '../features/people/photographers.service';
 import { useFirstContent } from '../lib/perfTiming';
 import BlockUserButton from '../features/blocks/BlockUserButton';
+import SharedConcerts from '../features/coincidences/SharedConcerts';
 import { blockTargetLabel } from '../features/blocks/blocking';
 import { useBlockedUserIds } from '../features/blocks/useBlockedUsers';
 import { useOwnPostPublished } from '../features/moments/livePosts';
@@ -298,6 +299,9 @@ const ProfileDetail: React.FC = () => {
               ))}
             </div>
           ) : null}
+
+          {/* What you have in common: concerts you were both at or are both going to. */}
+          {viewerId && !isMine && !isBlocked ? <SharedConcerts viewerId={viewerId} profileId={profile.id} className="px-4 pt-5" /> : null}
 
           {isBlocked ? (
             <div className="mx-4 mt-5 flex flex-col gap-1 rounded-2xl border border-app-line bg-app-surface p-4">
