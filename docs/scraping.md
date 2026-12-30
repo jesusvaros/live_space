@@ -693,7 +693,7 @@ legendaria banda asturiana AVALANCH, quien liderará el festival»), y las
 fuentes que no envían descripción (16 Toneladas, Repvblicca, Sala Vol, Honky
 Tonk). Al volver a capturar un concierto ya publicado solo se añaden
 artistas, nunca se quitan: los que sobraban se quitaron con la migración
-`20261231160000_festival_lineups.sql` (18 «artistas» con nombre de noche, 25
+`20261231180000_festival_lineups.sql` (18 «artistas» con nombre de noche, 25
 conciertos), que además pone el cartel de HypeMe! Fest, Metal Orange Fest,
 Folk & Metal Fest y tres noches del aniversario de Wolf.
 
