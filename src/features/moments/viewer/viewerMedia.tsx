@@ -248,23 +248,10 @@ export const VideoCentre: React.FC<{ playing: boolean; waiting: boolean; onToggl
       type="button"
       onClick={onToggle}
       aria-label="Reproducir"
-      className="absolute left-1/2 top-1/2 -ml-8 -mt-8 flex h-16 w-16 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md"
+      className="absolute left-1/2 top-1/2 -ml-8 -mt-8 flex h-16 w-16 items-center justify-center bg-black/60 text-white"
     >
       <PlayPauseIcon playing={false} size={30} />
     </button>
-  );
-};
-
-/** With the controls hidden, a hairline of progress along the bottom edge. */
-export const VideoHairline: React.FC<{ video: HTMLVideoElement }> = ({ video }) => {
-  const lineRef = useRef<HTMLSpanElement | null>(null);
-  useVideoProgress(video, () => {
-    if (lineRef.current) lineRef.current.style.transform = `scaleX(${ratioOf(video)})`;
-  });
-  return (
-    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-white/20">
-      <span ref={lineRef} className="block h-full origin-left bg-white/80" style={{ transform: 'scaleX(0)' }} />
-    </span>
   );
 };
 
