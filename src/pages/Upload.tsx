@@ -21,7 +21,7 @@ import {
 import { fetchPlanIds } from '../features/upload/plans';
 import { takeUploadLaunch } from '../features/upload/uploadLaunch';
 import VideoThumb from '../components/ui/VideoThumb';
-import { fetchEventCardById, fetchUploadCandidates } from '../data/eventQueries';
+import { fetchEventCardById, fetchUploadCandidates, searchPastConcerts } from '../data/eventQueries';
 import { eventService } from '../services/event.service';
 import { enqueueMomentUploads, isNativeMediaAvailable, pickMomentMedia } from '../media';
 import { deleteNativeFile } from '../media/native';
@@ -36,7 +36,7 @@ import { eventManagementService } from '../services/eventManagement.service';
 import { canGoBack } from '../app/useGoBack';
 import AuthPanel from '../auth/AuthPanel';
 import { clearReturnTo, rememberReturnTo } from '../auth/returnTo';
-import { savePendingSelection, takePendingSelection } from '../media/pendingSelection';
+import { getUploadDraftStore, hasUploadDraft } from '../features/upload/uploadDraft';
 import { markOnboardingSeen } from '../app/onboarding';
 import { readStoredCity, sameCity } from '../features/agenda/agendaPrefs';
 import AttendanceSuggestion from '../features/events/AttendanceSuggestion';
@@ -115,6 +115,18 @@ const discardItem = (item: MomentItem) => {
   void deleteNativeFile(item.nativePath);
   void deleteNativeFile(item.nativeThumbnailPath);
 };
+
+// The picks not published yet, kept on the device (features/upload/uploadDraft.ts).
+// A draft that expired without being published frees its native files.
+const draftStore = () =>
+  getUploadDraftStore(expired =>
+    expired.forEach(item => {
+      void deleteNativeFile(item.nativePath);
+      void deleteNativeFile(item.nativeThumbnailPath);
+    }),
+  );
+
+const SEARCH_DEBOUNCE_MS = 250;
 
 const byCaptureTime = (left: MomentItem, right: MomentItem) =>
   (left.captureAt?.getTime() ?? 0) - (right.captureAt?.getTime() ?? 0);
@@ -250,9 +262,18 @@ const Upload: React.FC = () => {
   // Opened for one concert (its page, a QR): the slider only shows on «Cambiar».
   const [changing, setChanging] = useState(false);
   // The files picked elsewhere are being read (dates, place).
-  const [preparing, setPreparing] = useState(Boolean(launch));
+  const [preparing, setPreparing] = useState(() => Boolean(launch) || hasUploadDraft());
+  // The draft was read: from here on, what is on screen is what is saved.
+  const [hydrated, setHydrated] = useState(false);
+  // Picks of an earlier visit were put back: say so, and offer to drop them.
+  const [restored, setRestored] = useState(false);
+  // Concerts found by name on the server, whenever they were, and for which text.
+  const [found, setFound] = useState<{ query: string; events: EventListItem[] } | null>(null);
+  const [finding, setFinding] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const questionId = useId();
+  const missingConcertId = useId();
   const [suggestOpen, setSuggestOpen] = useState(false);
   // Signed in when the concert was recognised: «¿Marcamos que fuiste?» is
   // offered here. Otherwise it is offered on the concert page after publishing.
@@ -289,42 +310,15 @@ const Upload: React.FC = () => {
     itemsRef.current = items;
   }, [items]);
 
-  // Leaving without publishing: free the previews and the picker's files
-  // (iOS copies, Android read grants). After publishing the queue owns them.
-  useEffect(() => () => itemsRef.current.forEach(discardItem), []);
+  // Leaving without publishing: only the previews are freed. The picks stay
+  // in the draft (with the picker's native files) for when they come back;
+  // they go when published, removed, discarded or after a week.
+  useEffect(() => () => itemsRef.current.forEach(releasePreview), []);
 
   // Someone who opens the app through a QR has already found out what it is for.
   useEffect(() => {
     if (fromQr) markOnboardingSeen();
   }, [fromQr]);
-
-  // Back from Google/Apple on the web: the page reloaded, so put back what
-  // they had picked and finish the publish they had asked for.
-  useEffect(() => {
-    let cancelled = false;
-    takePendingSelection()
-      .then(async pending => {
-        if (cancelled || !pending) return;
-        const built = await buildMomentItems(pending.files);
-        if (cancelled) return;
-        setItems(built.sort(byCaptureTime));
-        if (pending.eventId && !presetEventId) {
-          const found = await fetchEventCardById(pending.eventId).catch(() => null);
-          if (!cancelled && found) {
-            setEvent(found);
-            setPinned(found);
-            setAuto(false);
-            setDetectedBy(pending.detectedBy ?? null);
-            setDetectedSignedIn(false);
-          }
-        }
-        if (!cancelled) setPublishAfterAuth(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (!presetToken) return;
@@ -437,27 +431,74 @@ const Upload: React.FC = () => {
     void refreshCandidates();
   }, []);
 
-  // Picked from another screen: read the files and look for the concert.
+  // What was picked and not published on an earlier visit (they went to read
+  // the terms, to sign in, or Android restarted the app) comes back first;
+  // then whatever was just picked on another screen joins it.
   useEffect(() => {
-    if (!launch) return undefined;
     let cancelled = false;
-    const built =
-      'files' in launch ? buildMomentItems(launch.files) : Promise.resolve(launch.picked.map(momentItemFromNativePick));
-    built
-      .then(async list => {
-        if (cancelled) list.forEach(discardItem);
-        else await addItems(list);
-      })
-      .catch(() => {
-        if (!cancelled) setError('No hemos podido leer lo que has elegido. Inténtalo de nuevo.');
-      })
+    const hydrate = async () => {
+      const draft = await draftStore().read().catch(() => null);
+      if (cancelled) {
+        draft?.items.forEach(releasePreview);
+        return;
+      }
+      let detect = true;
+      if (draft) {
+        setSongOverrides(draft.songOverrides);
+        if (draft.publishAfterAuth) setPublishAfterAuth(true);
+        else setRestored(true);
+        // The concert they had; one asked for by this link wins.
+        if (draft.eventId && !params.get('event') && !presetToken) {
+          const event = await fetchEventCardById(draft.eventId).catch(() => null);
+          if (cancelled) {
+            draft.items.forEach(releasePreview);
+            return;
+          }
+          if (event) {
+            detect = false;
+            setEvent(event);
+            setPinned(event);
+            setAuto(false);
+            setDetectedBy(draft.detectedBy);
+            setDetectedSignedIn(false);
+          }
+        }
+      }
+      let picked: MomentItem[] = [];
+      if (launch) {
+        try {
+          picked = 'files' in launch ? await buildMomentItems(launch.files) : launch.picked.map(momentItemFromNativePick);
+        } catch {
+          if (!cancelled) setError('No hemos podido leer lo que has elegido. Inténtalo de nuevo.');
+        }
+      }
+      if (cancelled) {
+        draft?.items.forEach(releasePreview);
+        picked.forEach(discardItem);
+        return;
+      }
+      const all = [...(draft?.items ?? []), ...picked];
+      if (all.length) await addItems(all, detect);
+    };
+    hydrate()
+      .catch(() => undefined)
       .finally(() => {
-        if (!cancelled) setPreparing(false);
+        if (cancelled) return;
+        setPreparing(false);
+        setHydrated(true);
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Every change on screen goes to the draft; an empty screen clears it.
+  useEffect(() => {
+    if (!hydrated || uploading) return;
+    void draftStore()
+      .save({ items, eventId: event?.id ?? null, detectedBy, chosen: !auto, songOverrides, publishAfterAuth })
+      .catch(error => console.warn('[upload] could not save the draft', error));
+  }, [hydrated, items, event?.id, detectedBy, auto, songOverrides, publishAfterAuth]);
 
   useEffect(() => {
     if (!user) {
@@ -481,6 +522,34 @@ const Upload: React.FC = () => {
   useEffect(() => {
     if (searching && !widePool.current) void refreshCandidates(true);
   }, [searching]);
+
+  // And by name on the server, whenever the concert was: the window above
+  // follows the media's dates, which a screenshot, a video that came through
+  // a chat or a concert of weeks ago do not fit.
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2) {
+      setFound(null);
+      setFinding(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setFinding(true);
+    const timer = window.setTimeout(() => {
+      searchPastConcerts(text)
+        .then(events => {
+          if (!cancelled) setFound({ query: text, events });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setFinding(false);
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   // With a concert, the app and gallery access already granted (full or
   // limited), «Elegir fotos y vídeos» opens the in-app gallery around the
@@ -547,12 +616,12 @@ const Upload: React.FC = () => {
   // so the web keeps its button.
   const autoOpened = useRef(false);
   useEffect(() => {
-    if (autoOpened.current || !isNativeMediaAvailable() || fromQr || launch) return;
+    if (autoOpened.current || !hydrated || !isNativeMediaAvailable() || fromQr || launch) return;
     if (!params.get('event') || event?.id !== params.get('event') || itemsRef.current.length > 0) return;
     if (isGalleryScanAvailable() && !galleryChecked) return;
     autoOpened.current = true;
     openPicker();
-  }, [event?.id, galleryChecked]);
+  }, [event?.id, galleryChecked, hydrated]);
 
   const openFullGallery = () => {
     openSystemPicker();
@@ -581,7 +650,7 @@ const Upload: React.FC = () => {
 
   // New picks join the list and, unless the concert was chosen, detect it:
   // the concerts that fit go first in the slider and the best one is taken.
-  const addItems = async (built: MomentItem[]) => {
+  const addItems = async (built: MomentItem[], detect = true) => {
     setError('');
     const room = Math.max(0, PHOTOS_PER_CONCERT - itemsRef.current.length);
     if (built.length > room) {
@@ -592,7 +661,7 @@ const Upload: React.FC = () => {
     const next = [...itemsRef.current, ...built].sort(byCaptureTime);
     itemsRef.current = next;
     setItems(next);
-    if (locked || !auto) return;
+    if (!detect || locked || !auto) return;
     setDetecting(true);
     try {
       const list = await loadCandidates(next);
@@ -609,6 +678,16 @@ const Upload: React.FC = () => {
     const target = items.find(item => item.id === id);
     if (target) discardItem(target);
     setItems(prev => prev.filter(item => item.id !== id));
+  };
+
+  // «Descartar» on picks that came back from an earlier visit.
+  const discardAll = () => {
+    itemsRef.current.forEach(discardItem);
+    itemsRef.current = [];
+    setItems([]);
+    setSongOverrides({});
+    setPublishAfterAuth(false);
+    setRestored(false);
   };
 
   // Song per item: the user's pick, else the preset song, else by time.
@@ -630,9 +709,15 @@ const Upload: React.FC = () => {
     () => buildConcertSlides({ pinned, matches, candidates, planIds, isLocal, reference }),
     [pinned, matches, candidates, planIds, userCity, reference],
   );
+  // While searching: the concerts of the window and the ones found by name.
+  const searchPool = useMemo(() => {
+    if (!found) return candidates;
+    const seen = new Set(candidates.map(candidate => candidate.id));
+    return [...candidates, ...found.events.filter(candidate => !seen.has(candidate.id))];
+  }, [candidates, found]);
   const slides = useMemo(
-    () => (searching ? searchConcertSlides({ candidates, query, textOf: searchText, isLocal }) : baseSlides),
-    [searching, candidates, query, userCity, baseSlides],
+    () => (searching ? searchConcertSlides({ candidates: searchPool, query, textOf: searchText, isLocal }) : baseSlides),
+    [searching, searchPool, query, userCity, baseSlides],
   );
 
   // Until the user chooses, the concert is the slider's best guess when it is
@@ -722,7 +807,18 @@ const Upload: React.FC = () => {
   };
 
   const publish = async () => {
-    if (!event || items.length === 0) return;
+    if (items.length === 0) return;
+    if (!event) {
+      // Nothing is published to a guess: say what is missing and take them
+      // to where the concert is chosen, instead of a button that does nothing.
+      setError('Elige el concierto: búscalo por su nombre arriba, aunque fuera hace tiempo.');
+      setChanging(true);
+      window.setTimeout(() => {
+        searchInputRef.current?.scrollIntoView({ block: 'center' });
+        searchInputRef.current?.focus({ preventScroll: true });
+      }, 0);
+      return;
+    }
     if (!user) {
       // Nothing reaches the database without an account. Ask for one here,
       // keep the selection on screen and carry on once they are in. The
@@ -781,6 +877,7 @@ const Upload: React.FC = () => {
       });
       itemsRef.current = [];
       setItems([]);
+      await draftStore().clear().catch(() => undefined);
       clearReturnTo();
       // Recognised from the media but they could not be asked here (they
       // signed in to publish): the concert page offers «¿Marcamos que fuiste?».
@@ -820,9 +917,9 @@ const Upload: React.FC = () => {
     : searching
       ? slides.length
         ? 'Desliza hasta el tuyo.'
-        : candidatesLoading
+        : candidatesLoading || finding || (query.trim().length >= 2 && found?.query !== query.trim())
           ? 'Buscando…'
-          : 'Ninguno con ese nombre en esas fechas.'
+          : 'Ninguno con ese nombre.'
       : event
         ? slides.length > 1
           ? 'Desliza si no es este.'
@@ -905,7 +1002,7 @@ const Upload: React.FC = () => {
               <ConcertSlider
                 slides={slides}
                 selectedId={event?.id ?? null}
-                loading={looking || candidatesLoading}
+                loading={looking || candidatesLoading || (searching && finding)}
                 when={eventWhen}
                 onSelect={selectSlide}
                 onNotFound={openNotListed}
@@ -918,6 +1015,7 @@ const Upload: React.FC = () => {
               <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-app-line bg-app-surface px-4 text-[#c9c5bd]">
                 <SearchIcon />
                 <input
+                  ref={searchInputRef}
                   type="search"
                   value={query}
                   onChange={input => setQuery(input.target.value)}
@@ -994,6 +1092,18 @@ const Upload: React.FC = () => {
                   />
                 </div>
               </div>
+            ) : null}
+            {restored ? (
+              <p className="mx-4 mb-0 mt-[18px] flex items-center gap-3 rounded-2xl border border-app-line bg-app-surface px-3.5 py-2.5 text-[13px] leading-snug text-[#c9c5bd]">
+                <span className="min-w-0 flex-1">Aquí sigue lo que habías elegido.</span>
+                <button
+                  type="button"
+                  onClick={discardAll}
+                  className="min-h-9 shrink-0 rounded-full border border-app-line px-3 text-xs font-semibold text-app-ink"
+                >
+                  Descartar
+                </button>
+              </p>
             ) : null}
             <h2 className="mx-4 mb-2 mt-[18px] font-display text-base font-bold text-app-ink">
               {setlist.length ? 'Cada vídeo va a su canción' : 'Tus momentos'}
@@ -1100,15 +1210,18 @@ const Upload: React.FC = () => {
               <span className="truncate">{eventTitle(event)}</span>
             </>
           ) : (
-            <span className="font-normal text-[#c9c5bd]">Elige el concierto para publicar</span>
+            <span id={missingConcertId} className="font-normal text-[#c9c5bd]">Elige el concierto para publicar</span>
           )}
         </p>
         <ReuseNotice className="mb-2" />
         <button
           type="button"
           onClick={publish}
-          disabled={uploading || !event || items.length === 0}
-          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-app-accent text-base font-bold text-[#14151a] disabled:opacity-50"
+          disabled={uploading || items.length === 0}
+          aria-describedby={event ? undefined : missingConcertId}
+          className={`flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-app-accent text-base font-bold text-[#14151a] disabled:opacity-50 ${
+            event ? '' : 'opacity-60'
+          }`}
         >
           {uploading ? (
             <>
@@ -1186,13 +1299,13 @@ const Upload: React.FC = () => {
             <AuthPanel
               confirmationNotice="Te hemos enviado un email. Pulsa el enlace en este móvil y publicamos solos lo que has elegido. Si lo abres en otro dispositivo, vuelve aquí y pulsa «Continuar»."
               providerReturnPath={`${location.pathname}${location.search}`}
+              legalInSheet
+              // Web: the page is about to leave for Google/Apple. The draft
+              // brings the picks back and the publish they asked for.
               beforeProviderRedirect={() =>
-                savePendingSelection({
-                  eventId: event?.id ?? null,
-                  // Web only (the app keeps the page alive), so every item is a File.
-                  files: items.flatMap(item => (item.file ? [item.file] : [])),
-                  detectedBy,
-                })
+                draftStore()
+                  .save({ items, eventId: event?.id ?? null, detectedBy, chosen: !auto, songOverrides, publishAfterAuth: true })
+                  .catch(() => undefined)
               }
             />
           </div>

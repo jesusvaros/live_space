@@ -122,7 +122,9 @@ const useSheetSwipe = (enabled: boolean, onClose: () => void) => {
   return {
     onTouchStart: (event: React.TouchEvent<HTMLDivElement>) => {
       const node = event.currentTarget;
-      if (scrolledInside(event.target, node)) {
+      // A sheet opened from inside this one is another piece of the page, but
+      // its touches bubble here through React: they are not this sheet's.
+      if (!node.contains(event.target as Node) || scrolledInside(event.target, node)) {
         drag.current = null;
         return;
       }

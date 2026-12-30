@@ -291,6 +291,34 @@ export const fetchUploadCandidates = async (options: { startIso: string; endIso:
   return rows.map(mapEventCard);
 };
 
+/**
+ * Concerts that already started (or start within a day) found by name,
+ * whenever they were: title, artist on the bill, venue or city, every word
+ * (search_upload_concerts, 20261231190000). Slim cards, newest first. For the
+ * upload screen, whose date window does not reach an old concert or media
+ * without a reliable date. Until the function is deployed: the title only
+ * (accents must match).
+ */
+export const searchPastConcerts = async (query: string, limit = 20): Promise<EventListItem[]> => {
+  const text = query.trim().slice(0, 80);
+  if (text.replace(/[^\p{L}\p{N}]+/gu, '').length < 2) return [];
+  const { data: found, error: searchError } = await supabase.rpc('search_upload_concerts', { p_query: text, p_limit: limit });
+  const missing = searchError && (searchError.code === 'PGRST202' || searchError.code === '42883');
+  if (searchError && !missing) throw searchError;
+  let request = supabase.from('events').select(UPLOAD_CANDIDATE_SELECT).eq('status', 'published');
+  if (missing) {
+    const words = text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').join('%');
+    request = request.ilike('name', `%${words}%`).lte('starts_at', new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+  } else {
+    const ids = ((found as { id: string }[] | null) || []).map(row => String(row.id));
+    if (ids.length === 0) return [];
+    request = request.in('id', ids);
+  }
+  const { data, error } = await request.order('starts_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data || []).map(mapEventCard);
+};
+
 /** Concerts of followed artists, venues and festivals in the window, any city. */
 export const fetchFollowedEventCards = async (options: {
   artistIds: string[];

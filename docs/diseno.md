@@ -98,7 +98,26 @@ de otro día).
 - **Si no está.** El buscador bajo la fila la convierte en los resultados (sin
   abrir otra hoja); el QR de la sala está al lado; la última tarjeta es siempre
   «No encuentro mi concierto», que pide el link de las entradas
-  (`SuggestConcertSheet`).
+  (`SuggestConcertSheet`). El buscador encuentra por nombre **cualquier
+  concierto que ya haya empezado, fuera cuando fuera** (`searchPastConcerts`,
+  función `search_upload_concerts`): la fila solo mira alrededor de la hora de
+  las fotos, y una captura de pantalla o un vídeo reenviado llevan la fecha de
+  hoy. No hay regla que impida subir a un concierto antiguo.
+- **«Publicar» sin concierto** no es un botón muerto: al tocarlo dice qué falta
+  y lleva el foco al buscador.
+- **Lo elegido no se pierde** (`src/features/upload/uploadDraft.ts`). Las fotos
+  y vídeos sin publicar, el concierto y las canciones se guardan en el
+  dispositivo (IndexedDB: los archivos en la web, la ruta nativa en la app) y
+  vuelven al reabrir la pantalla, con «Aquí sigue lo que habías elegido ·
+  Descartar». Sobrevive a salir de la pantalla, a iniciar sesión (redirección
+  a Google/Apple, enlace del email) y a que Android reinicie la app. Se borra
+  al publicar, al descartar o a la semana. Mientras haya algo guardado,
+  «Subir» abre la pantalla y no la galería. Nunca se guarda dónde se hizo una
+  foto.
+- **Los textos legales se abren encima** (`LegalSheetLink`): «Condiciones»
+  junto a «Publicar» y los enlaces del registro son una hoja, no otra página.
+  En la app Android un enlace a `/legal/...`, incluso con `target="_blank"`,
+  recargaba todo el WebView y al volver no quedaba nada elegido.
 - **Desde un concierto** (`?event=`, QR) no hay slider: una franja con ese
   concierto y «Cambiar», que lo abre con ese concierto primero.
 - Junto a «Publicar» se repite el concierto elegido: el slider puede haber
