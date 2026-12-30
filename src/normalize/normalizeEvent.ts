@@ -6,6 +6,7 @@ import { extractImageUrl } from './extractImage.js';
 import { normalizeArtistNames } from './normalizeArtist.js';
 import { cleanupDisplayText, hasExcessiveNoise, normalizeForMatching } from './normalizeText.js';
 import { normalizeVenue } from './normalizeVenue.js';
+import { splitTitleStatus } from './titleStatus.js';
 
 export type EventNormalizationResult = {
   normalizedEvent: NormalizedEvent;
@@ -272,7 +273,9 @@ export const mergeAiExtraction = (
 
   const startsAt = baseEvent.startsAt || parseDateTextToIso(aiPayload.starts_at_text);
   const timeTbc = baseEvent.startsAt ? baseEvent.timeTbc : Boolean(startsAt) && !dateTextHasTime(aiPayload.starts_at_text);
-  const canonicalName = cleanupDisplayText(aiPayload.canonical_event_name) || baseEvent.canonicalName;
+  // The model reads the same stamped title («Las Rodes CANCELADO»).
+  const canonicalName =
+    splitTitleStatus(cleanupDisplayText(aiPayload.canonical_event_name)).title || baseEvent.canonicalName;
 
   return {
     ...baseEvent,
@@ -292,7 +295,10 @@ export const normalizeStagingEvent = (
   record: StagingEventRecord,
   source: ScrapeSource
 ): EventNormalizationResult => {
-  const title = cleanupDisplayText(record.extracted_title);
+  // «Las Rodes CANCELADO», «Metrika sold out»: the stamp is a status, not
+  // part of the name (titleStatus.ts). Everything below works on the name.
+  const stamped = splitTitleStatus(cleanupDisplayText(record.extracted_title));
+  const title = stamped.title;
   const rawPayload =
     record.raw_payload && typeof record.raw_payload === 'object'
       ? (record.raw_payload as Record<string, unknown>)
@@ -303,7 +309,7 @@ export const normalizeStagingEvent = (
   // Rows captured before parsers cleaned their titles still carry
   // "Morat - YEM World Tour" as the artist, so the rules run here as well.
   const artistResult = normalizeArtistNames(
-    (record.extracted_artist_names || []).flatMap((name) => cleanArtistName(name).names),
+    (record.extracted_artist_names || []).flatMap((name) => cleanArtistName(splitTitleStatus(name).title).names),
   );
   const titleCleanup = cleanArtistName(title);
   // Undated texts ("8 septiembre") resolve against the capture date, not the
@@ -378,6 +384,7 @@ export const normalizeStagingEvent = (
       offer: extractOffer(record.raw_payload, record.source_url, startsAt),
       imageUrl: extractImageUrl(record.raw_payload) ?? undefined,
       tourName: titleCleanup.tourName ?? undefined,
+      ...(stamped.status ? { titleStatus: stamped.status } : {}),
       artists: artistResult.artists,
       venue,
       confidence: isVerifiedStructuredRecord ? Math.max(heuristicConfidence, 0.97) : heuristicConfidence,

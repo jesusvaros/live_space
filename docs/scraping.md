@@ -248,6 +248,51 @@ Cuando la fuente clasifica sus entradas, lo más limpio es
 `metadata.categoryAllowlist`: Café La Palma solo captura `Concierto` y
 `Clubbing` (fuera `Actividades`, `Exposición`, `Cartel` y `Palmeros`).
 
+## El estado escrito en el título («CANCELADO», «sold out»)
+
+Las salas estampan el estado de un concierto en su título: «Las Rodes
+CANCELADO», «Metrika sold out», «The Cat Empire próximamente». Eso no es el
+nombre del concierto, y además lo cambia: Sala Pandora publicó «Las Rodes
+APLAZADO» y un mes después «Las Rodes CANCELADO», y fueron dos conciertos la
+misma noche, ninguno marcado como cancelado.
+
+`src/normalize/titleStatus.ts` (`splitTitleStatus`) separa el nombre del sello,
+y `normalizeStagingEvent` trabaja ya con el nombre limpio (también el de los
+artistas y el que devuelve el modelo); el sello viaja en
+`NormalizedEvent.titleStatus`. Reglas:
+
+- Solo en los bordes del título. Al final, tras un espacio, un separador o
+  entre paréntesis o corchetes («X CANCELADO», «X - Sold Out», «X (aplazado)»);
+  al principio, solo con separador o corchetes («CANCELADO: X», «[SOLD OUT] X»).
+- Las frases que nadie usa de nombre valen en cualquier caja: «sold out»,
+  «entradas agotadas», «nueva fecha», «próximamente», «coming soon».
+- Los adjetivos sueltos («cancelado», «aplazada», «agotado», «suspendido»)
+  tras un simple espacio solo cuentan en mayúsculas, como los estampa una
+  sala: «Vuelo cancelado» conserva su nombre.
+- Tiene que quedar algo: «Sold Out» a secas, «Los Suspendidos» o «Todo
+  CANCELADO» son nombres. Los casos están en `titleStatus.test.ts`.
+
+Qué hace cada sello (`sourceStatusAction`, `upsertEvents.ts`):
+
+| Sello | Nombre | Concierto |
+| --- | --- | --- |
+| cancelado, suspendido, anulado | se limpia | `status = 'cancelled'`, `cancelled_at` |
+| aplazado, pospuesto | se limpia | «APLAZADO · fecha por confirmar»: `date_tbc`, `postponed_from` |
+| sold out, entradas agotadas | se limpia | nada: el esquema no tiene dónde guardar «agotado» |
+| nueva fecha | se limpia | nada: la fecha del listado ya es la nueva |
+| próximamente | se limpia | nada |
+
+Cancelar y aplazar se hacen en la base de datos, con
+`apply_source_event_status(event, status)` (solo `service_role`): los mismos
+pasos que cuando lo hace un gestor (se liberan reservas de merch, se avisa a
+quien iba, queda en `event_change_log` con `by: scraper`) y nunca deshace lo
+que hizo una persona ni toca un concierto ya pasado, cancelado o aplazado. Si
+la llamada falla, el concierto se publica igual y queda en el log.
+
+Como el nombre limpio es el mismo con cualquier sello, la deduplicación por
+sala, inicio y nombre encuentra el concierto que ya existía y el cambio de
+estado cae sobre él en vez de crear otro.
+
 ## Conciertos sin hora («hora por confirmar»)
 
 Un parser **nunca inventa una hora**. Si la fuente da solo el día, el
