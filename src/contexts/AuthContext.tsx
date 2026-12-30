@@ -213,14 +213,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
+        // Never async, never awaiting a request: supabase-js calls this while
+        // it holds its auth lock and waits for it to finish, and every request
+        // takes that lock to read its token. Awaiting the profile here stopped
+        // ALL requests (each time the app came back from the background and
+        // on every token refresh) until the profile read gave up 20 s later.
         const { data } = supabase.auth.onAuthStateChange(
-          async (event, session) => {
+          (event, session) => {
             if (!mounted) return;
 
             if (event === 'SIGNED_IN' && session?.user) completePendingSignIn();
             if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
               if (session?.user) {
-                await loadProfile(session.user.id, session.user, mounted);
+                loadProfile(session.user.id, session.user, mounted).catch(() => undefined);
               }
             } else if (event === 'SIGNED_OUT') {
               profileUserIdRef.current = null;
