@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Link } from 'react-router-dom';
 import { legalAppPath } from '../features/legal/paths';
+import LegalSheetLink from '../features/legal/LegalSheetLink';
 import { Spinner } from '../components/ui/AppPrimitives';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchEnabledProviders, signInWithProvider, type OAuthProvider } from './nativeAuth';
@@ -73,6 +74,9 @@ type AuthPanelProps = {
   beforeProviderRedirect?: () => Promise<void>;
   // Where Google/Apple bring the user back to on the web.
   providerReturnPath?: string;
+  // Open the terms and the privacy policy in a sheet over this screen instead
+  // of going to their page: for hosts that would lose what the user is doing.
+  legalInSheet?: boolean;
 };
 
 const AuthPanel: React.FC<AuthPanelProps> = ({
@@ -81,6 +85,7 @@ const AuthPanel: React.FC<AuthPanelProps> = ({
   onDone,
   beforeProviderRedirect,
   providerReturnPath,
+  legalInSheet = false,
 }) => {
   const { signIn, signUp, sendPasswordReset } = useAuth();
   const emailId = useId();
@@ -285,9 +290,17 @@ const AuthPanel: React.FC<AuthPanelProps> = ({
 
       <p className="m-0 mt-1 text-center text-xs leading-relaxed text-white/50">
         Al continuar aceptas las{' '}
-        <Link to={legalAppPath('condiciones')} className="text-white/75 underline underline-offset-2">Condiciones</Link>
+        {legalInSheet ? (
+          <LegalSheetLink slug="condiciones" className="text-white/75 underline underline-offset-2">Condiciones</LegalSheetLink>
+        ) : (
+          <Link to={legalAppPath('condiciones')} className="text-white/75 underline underline-offset-2">Condiciones</Link>
+        )}
         {' '}y la{' '}
-        <Link to={legalAppPath('privacidad')} className="text-white/75 underline underline-offset-2">Privacidad</Link>.
+        {legalInSheet ? (
+          <LegalSheetLink slug="privacidad" className="text-white/75 underline underline-offset-2">Privacidad</LegalSheetLink>
+        ) : (
+          <Link to={legalAppPath('privacidad')} className="text-white/75 underline underline-offset-2">Privacidad</Link>
+        )}.
       </p>
     </div>
   );

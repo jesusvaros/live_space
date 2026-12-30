@@ -1,4 +1,5 @@
 import type { PickedMomentMedia } from '../../media';
+import { hasUploadDraft } from './uploadDraft';
 
 // «Subir» from anywhere opens the gallery right there and only then the upload
 // screen, with what was picked: no empty screen in between. The host
@@ -30,10 +31,12 @@ export const registerUploadOpener = (open: (() => void) | null) => {
 
 /**
  * Open the gallery from a tap (it must run inside the tap: browsers only open
- * a file picker from one). False when there is no host: go to the screen.
+ * a file picker from one). False when there is no host, or when picks of an
+ * earlier visit are waiting on the screen: go to the screen.
  */
 export const openUploadPicker = () => {
-  if (!opener) return false;
+  // Something picked earlier is still waiting to be published: show it.
+  if (!opener || hasUploadDraft()) return false;
   opener();
   return true;
 };

@@ -136,7 +136,7 @@ test('a concert that is not in the row is found by name, or sent as a link', asy
 
   await search.fill('no existe ninguno');
   await expect(page.getByRole('radio')).toHaveCount(0);
-  await expect(page.getByText('Ninguno con ese nombre en esas fechas.')).toBeVisible();
+  await expect(page.getByText('Ninguno con ese nombre.')).toBeVisible();
   await page.getByRole('button', { name: /No encuentro mi concierto/ }).click();
   await expect(page.getByRole('heading', { name: '¿Qué concierto falta?' })).toBeVisible();
 });

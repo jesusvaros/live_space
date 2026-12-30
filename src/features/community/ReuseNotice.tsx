@@ -1,5 +1,5 @@
 import React from 'react';
-import { LICENCE_TERMS_PATH } from './licence';
+import LegalSheetLink from '../legal/LegalSheetLink';
 
 type ReuseNoticeProps = {
   className?: string;
@@ -14,15 +14,15 @@ type ReuseNoticeProps = {
 const ReuseNotice: React.FC<ReuseNoticeProps> = ({ className = '' }) => (
   <p className={`m-0 text-center text-xs leading-snug text-white/55 ${className}`}>
     Al publicar, el artista y la sala pueden compartirlo citándote.{' '}
-    {/* New tab: the files picked for upload stay selected here. */}
-    <a
-      href={LICENCE_TERMS_PATH}
-      target="_blank"
-      rel="noreferrer"
+    {/* In a sheet, never another page: the files picked for upload stay
+        selected here (in the Android app even target="_blank" replaced the
+        whole WebView and the selection was gone on the way back). */}
+    <LegalSheetLink
+      slug="licencia-momentos"
       className="font-semibold text-app-accent underline-offset-2 hover:underline"
     >
       Condiciones
-    </a>
+    </LegalSheetLink>
   </p>
 );
 
