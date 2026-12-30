@@ -118,7 +118,12 @@ Cada pantalla pinta primero lo que mostró la última vez y lo refresca detrás
   `hooks/useSearch.ts`): una sola petición por texto, `search_all(p_query,
   p_limit, p_kinds)`, devuelve artistas, salas, conciertos y personas ya
   ordenados (nombre entero > empieza por > una palabra empieza por > contiene >
-  errata), sin distinguir acentos ni mayúsculas. Es `SECURITY INVOKER`: solo
+  errata), sin distinguir acentos ni mayúsculas. Las erratas se perdonan
+  palabra a palabra (`search_typo`): un fallo en palabras de 4 a 7 letras, dos
+  desde 8 (falta, sobra o cambia una letra, o dos vecinas bailadas:
+  «vetsuta»), con la primera letra bien y nada en palabras de menos de 4; solo
+  salen cuando nada coincide de verdad. Ninguna palabra se ignora («sala»,
+  «teatro» cuentan como cualquiera). Es `SECURITY INVOKER`: solo
   sale lo que la RLS ya deja leer, y además excluye perfiles privados, a ti y
   a quien bloqueaste o te bloqueó. Los conciertos se buscan por título,
   cartel, sala o ciudad, desde hace tres días. En el cliente: espera de 200 ms
