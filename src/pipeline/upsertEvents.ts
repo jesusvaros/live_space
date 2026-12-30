@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { dedupeEvent } from '../dedupe/dedupeEvent.js';
+import { dedupeEvent, type EventDedupeResult } from '../dedupe/dedupeEvent.js';
 import type { EventRow, NormalizedEvent } from '../types/domain.js';
 import { Logger } from '../utils/logger.js';
 
@@ -71,11 +71,85 @@ export const timeUpdates = (
   return {};
 };
 
-// What a status stamped on the title does to the concert. Only the two the
-// schema can hold: cancelled (status 'cancelled', cancelled_at) and postponed
-// without a new date («fecha por confirmar»: date_tbc, postponed_from).
-// «Sold out», «nueva fecha» and «próximamente» only come off the name: there
-// is no field for them.
+// The venue renamed the concert, and its page with it: «Haze 2ª fecha» is now
+// «Haze Sold Out - 2ª fecha» at another URL, «Super Indies» is «Super Indies +
+// Dj Coco». The capture was recognised by venue, start and name
+// (src/dedupe/eventIdentity.ts), so the concert that exists follows its
+// source: it takes the new name and the page and id the source uses now, and
+// the next capture finds it by them. Only for the source that owns the event
+// and for the same start; a name a manager wrote stays.
+const RENAMED_BY_SOURCE: ReadonlySet<EventDedupeResult['strategy']> = new Set([
+  'venue_starts_at_normalized_name',
+  'venue_starts_at_contained_name',
+  'fuzzy',
+]);
+
+export const renameUpdates = (
+  event: Pick<NormalizedEvent, 'canonicalName' | 'normalizedName' | 'sourceUrl' | 'sourceExternalId' | 'startsAt' | 'timeTbc'>,
+  current: Pick<
+    EventRow,
+    'name' | 'source_id' | 'source_url' | 'source_external_id' | 'starts_at' | 'time_tbc' | 'manager_locked_fields'
+  >,
+  sourceId: string,
+  strategy: EventDedupeResult['strategy'],
+): Record<string, unknown> => {
+  if (!RENAMED_BY_SOURCE.has(strategy)) return {};
+  if (current.source_id && current.source_id !== sourceId) return {};
+  const sameStart =
+    Boolean(event.startsAt) &&
+    (new Date(event.startsAt as string).getTime() === new Date(current.starts_at).getTime() ||
+      Boolean(current.time_tbc) ||
+      Boolean(event.timeTbc));
+  if (!sameStart) return {};
+
+  const updates: Record<string, unknown> = {};
+  const nameLocked = (current.manager_locked_fields ?? []).includes('name');
+  if (!nameLocked && event.canonicalName && event.canonicalName !== current.name) {
+    updates.name = event.canonicalName;
+    updates.normalized_name = event.normalizedName;
+  }
+  if (event.sourceUrl && event.sourceUrl !== current.source_url) updates.source_url = event.sourceUrl;
+  if (event.sourceExternalId && event.sourceExternalId !== current.source_external_id) {
+    updates.source_external_id = event.sourceExternalId;
+  }
+  return updates;
+};
+
+// A listing («/conciertos-live») is the URL of every entry on it, each with
+// its own id. A concert that has a page of its own does not trade it for the
+// listing: the entry is remembered by its capture (dedupeEvent: previous
+// capture) and only the name follows.
+const isSharedPage = async (
+  supabase: SupabaseClient,
+  event: Pick<NormalizedEvent, 'sourceUrl' | 'sourceExternalId'>,
+  sourceId: string,
+): Promise<boolean> => {
+  if (!event.sourceUrl || !event.sourceExternalId || event.sourceExternalId === event.sourceUrl) return false;
+  const { data, error } = await supabase
+    .from('staging_events')
+    .select('id')
+    .eq('source_id', sourceId)
+    .eq('source_url', event.sourceUrl)
+    .neq('source_event_id', event.sourceExternalId)
+    .limit(1);
+  if (error) throw error;
+  return (data || []).length > 0;
+};
+
+// «Sold out» has its own field: the name is clean and the concert says so.
+// Never cleared by the scraper: a title without the stamp does not say there
+// are tickets again.
+export const soldOutUpdates = (
+  event: Pick<NormalizedEvent, 'titleStatus'>,
+  current?: Pick<EventRow, 'sold_out'>,
+): Record<string, unknown> => (event.titleStatus === 'sold-out' && current?.sold_out !== true ? { sold_out: true } : {});
+
+// What a status stamped on the title does to the concert, beyond «sold out»
+// (soldOutUpdates). Only the two the schema can hold: cancelled (status
+// 'cancelled', cancelled_at) and postponed without a new date («fecha por
+// confirmar»: date_tbc, postponed_from). «Nueva fecha», «2ª fecha»,
+// «últimas entradas» and «próximamente» only come off the name: there is no
+// field for them.
 export const sourceStatusAction = (event: Pick<NormalizedEvent, 'titleStatus'>): 'cancelled' | 'postponed' | null =>
   event.titleStatus === 'cancelled' || event.titleStatus === 'postponed' ? event.titleStatus : null;
 
@@ -138,6 +212,14 @@ export const upsertEvent = async (
     Object.assign(updates, offerUpdates(event));
     Object.assign(updates, imageUpdates(event, match.match));
     Object.assign(updates, timeUpdates(event, match.match, sourceId));
+    Object.assign(updates, soldOutUpdates(event, match.match));
+    // Last: the page the source uses now wins over the one filled in above.
+    const renamed = renameUpdates(event, match.match, sourceId, match.strategy);
+    if (('source_url' in renamed || 'source_external_id' in renamed) && (await isSharedPage(supabase, event, sourceId))) {
+      delete renamed.source_url;
+      delete renamed.source_external_id;
+    }
+    Object.assign(updates, renamed);
     const allowedUpdates = withoutManagerLocks(updates, match.match);
     if (Object.keys(allowedUpdates).length === 0) {
       await applySourceStatus(supabase, match.match.id, event, logger);
@@ -194,6 +276,7 @@ export const upsertEvent = async (
       image_url: event.imageUrl ?? null,
       image_source: event.imageUrl ? 'source' : null,
       tour_name: event.tourName ?? null,
+      ...soldOutUpdates(event),
       status: 'published',
       published_at: new Date().toISOString(),
     })

@@ -89,12 +89,14 @@ export type EventRow = {
   venue_place_id: string;
   starts_at: string;
   time_tbc?: boolean | null;
+  created_at?: string | null;
   source_url: string | null;
   source_id: string | null;
   source_external_id: string | null;
   image_url?: string | null;
   image_source?: string | null;
   tour_name?: string | null;
+  sold_out?: boolean | null;
   // Fields a manager edited by hand; the pipeline never overwrites them.
   manager_locked_fields?: string[] | null;
 };

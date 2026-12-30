@@ -15,23 +15,66 @@
 //     plain space when written in capitals, the way a venue stamps them;
 //     «Vuelo cancelado» keeps its name. With a separator or brackets, any case.
 //  4. Something must be left: «Sold Out» alone, or «Los Suspendidos», is a name.
-//  5. Several stamps come off together («X - NUEVA FECHA - SOLD OUT») and the
-//     strongest wins: cancelled > postponed > sold-out > rescheduled > coming-soon.
+//  5. Several stamps come off together («X - NUEVA FECHA - SOLD OUT», «Haze
+//     Sold Out - 2ª fecha») and the strongest wins: cancelled > postponed >
+//     sold-out > rescheduled > last-tickets > venue-change > extra-date >
+//     coming-soon.
+//
+// A venue that stamps a title usually renames the page too, so the capture
+// arrives with another URL: a stamp left in the name is a second concert on
+// the same night (Sala Pandora's «Haze 2ª fecha» and «Haze Sold Out - 2ª
+// fecha»). src/dedupe/eventIdentity.ts matches on the name without stamps.
 
-export type TitleStatus = 'cancelled' | 'postponed' | 'sold-out' | 'rescheduled' | 'coming-soon';
+export type TitleStatus =
+  | 'cancelled'
+  | 'postponed'
+  | 'sold-out'
+  | 'rescheduled'
+  | 'last-tickets'
+  | 'venue-change'
+  | 'extra-date'
+  | 'coming-soon';
 
 type Rule = { status: TitleStatus; words: string; phrase: boolean };
 
 const RULES: Rule[] = [
   { status: 'cancelled', words: 'cancelad[oa]|cancel·?lat|cancel·?lada|suspendid[oa]|anulad[oa]|cancell?ed', phrase: false },
   { status: 'postponed', words: 'aplazad[oa]|pos(?:t)?puest[oa]|ajornat|ajornada|postponed', phrase: false },
-  { status: 'sold-out', words: '(?:entradas|localidades)\\s+agotadas|entrades\\s+exhaurides|sold[\\s-]?out', phrase: true },
+  {
+    status: 'sold-out',
+    words: '(?:entradas|localidades)\\s+agotadas|entrades\\s+exhaurides|sarrerak\\s+agortuta|sold[\\s-]?out',
+    phrase: true,
+  },
   { status: 'sold-out', words: 'agotad[oa]|exhaurit|exhaurides', phrase: false },
   { status: 'rescheduled', words: 'nueva\\s+fecha|nova\\s+data|cambio\\s+de\\s+fecha|new\\s+date', phrase: true },
+  { status: 'last-tickets', words: '[uú]ltimas\\s+(?:entradas|localidades)|last\\s+tickets', phrase: true },
+  { status: 'venue-change', words: 'cambio\\s+de\\s+(?:sala|recinto)|canvi\\s+de\\s+sala', phrase: true },
+  // «2ª fecha», «Segunda fecha», «bigarren eguna»: the night added when the
+  // first one sold out. The date already tells them apart.
+  {
+    status: 'extra-date',
+    words:
+      '\\d{1,2}\\s?[ªºa]\\s+fecha|(?:segunda|tercera|cuarta)\\s+fecha|segona\\s+data|(?:2nd|second)\\s+date|bigarren\\s+(?:eguna|data)',
+    phrase: true,
+  },
   { status: 'coming-soon', words: 'pr[oó]ximamente|properament|coming\\s+soon', phrase: true },
 ];
 
-const PRIORITY: TitleStatus[] = ['cancelled', 'postponed', 'sold-out', 'rescheduled', 'coming-soon'];
+const PRIORITY: TitleStatus[] = [
+  'cancelled',
+  'postponed',
+  'sold-out',
+  'rescheduled',
+  'last-tickets',
+  'venue-change',
+  'extra-date',
+  'coming-soon',
+];
+
+// Every stamp, for the matching key of eventIdentity.ts: there a stamp is
+// dropped wherever it stands, capitals or not, because the key only compares
+// concerts of the same venue and night.
+export const TITLE_STATUS_WORDS = RULES.map(rule => rule.words).join('|');
 
 const SEPARATOR = '[-–—|·:,/]';
 const CLOSING = '[\\s!¡.*\\])]*';
@@ -77,7 +120,7 @@ const stripOnce = (title: string): { title: string; status: TitleStatus } | null
 export const splitTitleStatus = (input: string | undefined | null): { title: string; status: TitleStatus | null } => {
   let title = (input ?? '').trim();
   let status: TitleStatus | null = null;
-  for (let round = 0; round < 3; round += 1) {
+  for (let round = 0; round < 4; round += 1) {
     const step = stripOnce(title);
     if (!step) break;
     title = step.title;

@@ -56,6 +56,37 @@ describe('splitTitleStatus', () => {
     for (const name of untouched) expect(splitTitleStatus(name)).toEqual({ title: name, status: null });
   });
 
+  it('takes off the stamps Sala Pandora put on Haze, wherever they stand', () => {
+    // Three titles of two nights (18 and 19 December 2026). The first two were
+    // the same concert, published twice.
+    expect(splitTitleStatus('Haze 2ª fecha')).toEqual({ title: 'Haze', status: 'extra-date' });
+    expect(splitTitleStatus('Haze Sold Out - 2ª fecha')).toEqual({ title: 'Haze', status: 'sold-out' });
+    expect(splitTitleStatus('Haze Sold Out')).toEqual({ title: 'Haze', status: 'sold-out' });
+  });
+
+  it('reads the second date, the last tickets and the change of room', () => {
+    expect(splitTitleStatus('Walls: 2ª fecha')).toEqual({ title: 'Walls', status: 'extra-date' });
+    expect(splitTitleStatus('D.Valentino 2a fecha')).toEqual({ title: 'D.Valentino', status: 'extra-date' });
+    expect(splitTitleStatus('WISTIMBER 2ª FECHA')).toEqual({ title: 'WISTIMBER', status: 'extra-date' });
+    expect(splitTitleStatus('DEF CON DOS - SEGUNDA FECHA')).toEqual({ title: 'DEF CON DOS', status: 'extra-date' });
+    expect(splitTitleStatus('Los Enemigos Segunda Fecha')).toEqual({ title: 'Los Enemigos', status: 'extra-date' });
+    expect(splitTitleStatus('Morat - Últimas entradas')).toEqual({ title: 'Morat', status: 'last-tickets' });
+    expect(splitTitleStatus('Morat (cambio de sala)')).toEqual({ title: 'Morat', status: 'venue-change' });
+    expect(splitTitleStatus('Morat - 2ª fecha - ÚLTIMAS ENTRADAS')).toEqual({ title: 'Morat', status: 'last-tickets' });
+  });
+
+  it('reads them in Basque, as Kafe Antzokia writes them', () => {
+    expect(splitTitleStatus('Kaparrak sarrerak agortuta')).toEqual({ title: 'Kaparrak', status: 'sold-out' });
+    expect(splitTitleStatus('J Martina + Mirotz Sarrerak agortuta')).toEqual({ title: 'J Martina + Mirotz', status: 'sold-out' });
+    expect(splitTitleStatus('Niña Polaca bigarren eguna')).toEqual({ title: 'Niña Polaca', status: 'extra-date' });
+  });
+
+  it('keeps a name that only looks like a second date', () => {
+    for (const name of ['La Segunda Fecha', '2ª Fecha', 'Sin Fecha', 'Fecha Límite']) {
+      expect(splitTitleStatus(name)).toEqual({ title: name, status: null });
+    }
+  });
+
   it('copes with nothing', () => {
     expect(splitTitleStatus('')).toEqual({ title: '', status: null });
     expect(splitTitleStatus(null)).toEqual({ title: '', status: null });
