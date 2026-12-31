@@ -56,7 +56,8 @@ de 2 KB o más hacen fallar el lote entero. Devuelve cuántas filas guardó.
 
 Vocabulario: `app_open`, `screen{path}`, `onboarding_step`, `onboarding_done`,
 `sign_in_tap`/`sign_in`/`sign_in_failed`/`sign_in_cancelled {provider}`,
-`sign_out`, `profile_update_failed{fields, reason}`, `push_prompt`/`push_granted`/`push_denied`,
+`sign_out`, `profile_update_failed{fields, reason}`, `profile_row_missing{recovered}`,
+`push_prompt`/`push_granted`/`push_denied`,
 `notification_tapped{type}`, `error{message≤200, where}`, `share_link`; y en
 Live Space `upload_start`/`upload_done`/`upload_failed`/`upload_retry {kind,
 reason, attempts, permanent, bytes, ms}`, `attendance_mark{status}`, `follow`,
